@@ -3060,7 +3060,7 @@ function App() {
           : node.outerHTML)
         .join('')
     const baseHref = document.baseURI
-    const defaultPrintOrientation = ['matrix', 'panel3', 'restricoes'].includes(gestaoPanelTab) ? 'landscape' : 'portrait'
+    const defaultPrintOrientation = ['matrix', 'panel3', 'restricoes'].includes(gestaoPanelTab) || source.querySelector('.gestao-week-table') ? 'landscape' : 'portrait'
     printWindow.document.open()
     printWindow.document.write(`<!doctype html>
       <html lang="pt-BR">
@@ -3106,7 +3106,7 @@ function App() {
             .print-preview-actions button { border: 1px solid #b8ccc6; border-radius: 6px; padding: 7px 11px; background: #ffffff; color: #173f38; font-size: 11px; font-weight: 700; cursor: pointer; }
             .print-preview-actions button.primary { border-color: #173f38; background: #173f38; color: #ffffff; }
             .print-preview-content { padding: 20px; overflow: auto; }
-            .print-preview-content .gestao-print-source { width: 100%; min-width: 0; margin: 0 auto; overflow: visible; }
+            .print-preview-content .gestao-print-source { width: var(--print-page-width, 100%); max-width: none; min-width: 0; margin: 0 auto; overflow: visible; }
             .gestao-print-source .gestao-panel-filters,
             .gestao-print-source .gestao-panel-data-filter,
             .gestao-print-source .gestao-service-drag svg,
@@ -3117,27 +3117,27 @@ function App() {
             .gestao-print-source .panel5-export-grid { display: block; }
             .gestao-print-source th { position: relative; }
             .gestao-print-source .gestao-table,
-            .gestao-print-source .panel5-export-table { table-layout: fixed; width: max-content; min-width: 0; }
-            .gestao-print-source .gestao-table th:not(.service-col),
-            .gestao-print-source .gestao-table td:not(.service-col),
-            .gestao-print-source .panel5-export-table th:not(:first-child),
-            .gestao-print-source .panel5-export-table td:not(:first-child) {
-              width: var(--print-column-width, ${gestaoPanelTab === 'panel3' ? '200px' : '110px'});
-              min-width: var(--print-column-width, ${gestaoPanelTab === 'panel3' ? '200px' : '110px'});
-              max-width: var(--print-column-width, ${gestaoPanelTab === 'panel3' ? '200px' : '110px'});
-              box-sizing: border-box;
-            }
-            .gestao-print-source .gestao-table th.service-col,
-            .gestao-print-source .gestao-table td.service-col,
-            .gestao-print-source .panel5-export-table th:first-child,
-            .gestao-print-source .panel5-export-table td:first-child {
-              width: var(--print-first-column-width, 260px);
-              min-width: var(--print-first-column-width, 260px);
-              max-width: var(--print-first-column-width, 260px);
+            .gestao-print-source .panel5-export-table { table-layout: fixed; width: 100%; min-width: 0; font-size: 22px; }
+            .gestao-print-source .gestao-table th,
+            .gestao-print-source .gestao-table td,
+            .gestao-print-source .panel5-export-table th,
+            .gestao-print-source .panel5-export-table td {
               box-sizing: border-box;
               white-space: normal;
               overflow-wrap: anywhere;
+              position: static;
             }
+            .gestao-print-source .gestao-table th,
+            .gestao-print-source .panel5-export-table th { position: relative; font-size: 18px; padding: 6px; }
+            .gestao-print-source .gestao-table td,
+            .gestao-print-source .panel5-export-table td { padding: 6px; font-size: 22px; }
+            .gestao-print-source .gestao-table caption { font-size: 22px; font-weight: 800; }
+            .gestao-print-source .gestao-subhead { font-size: 15px; }
+            .gestao-print-source .gestao-pav-tag { font-size: 20px; padding: 2px 6px; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+            .gestao-print-source .gestao-overdue-count { font-size: 17px; white-space: normal; }
+            .gestao-print-source .gestao-panel3-qty { font-size: 22px; }
+            .gestao-print-source .a4-sheet-title { font-size: 22px; }
+            .gestao-print-source .a4-sheet-subtitle { font-size: 15px; }
             .gestao-print-source .gestao-table td.service-col .gestao-service-drag {
               display: flex;
               min-width: 0;
@@ -3194,11 +3194,11 @@ function App() {
                 print-color-adjust: exact;
               }
               .gestao-print-source .gestao-panel3-month-col .gestao-pav-tag {
-                font-size: 9px;
-                padding: 1px 5px;
+                font-size: 20px;
+                padding: 2px 6px;
               }
               .gestao-print-source .gestao-table,
-              .gestao-print-source .panel5-export-table { width: max-content !important; min-width: 0 !important; }
+              .gestao-print-source .panel5-export-table { width: 100% !important; min-width: 0 !important; }
               .matrix-print-source .gestao-matrix-container { overflow: visible !important; max-height: none !important; }
               .matrix-print-source .gestao-matrix-table { width: max-content !important; min-width: 0 !important; }
             }
@@ -3284,10 +3284,16 @@ function App() {
             const cellWidth = cell?.getBoundingClientRect().width
             return Number.isFinite(cellWidth) && cellWidth && cellWidth > 0 ? cellWidth : columnIndex === 0 ? 260 : (gestaoPanelTab === 'panel3' ? 200 : 110)
           })
+          if (table.classList.contains('gestao-week-table') && fallbackWidths.length > 1) {
+            const weekWidth = fallbackWidths.slice(1).reduce((total, width) => total + width, 0) / (fallbackWidths.length - 1)
+            fallbackWidths.fill(weekWidth, 1)
+          }
 
           return {
             table,
             columns,
+            // Tabelas da Gestão à Vista ocupam a largura da folha; a matriz (muitas colunas) mantém px.
+            fitToPage: !table.classList.contains('gestao-matrix-table'),
             baseWidths: fallbackWidths,
             widths: Array<number | null>(columnCount).fill(null),
             cellColumns,
@@ -3305,20 +3311,22 @@ function App() {
 
     const applyPrintWidths = () => {
       printTableSettings.forEach((settings) => {
+        const totalWidth = settings.columns.reduce((total, _, columnIndex) => total + getPrintColumnWidth(columnIndex, settings.widths), 0)
+        const formatWidth = (width: number) => settings.fitToPage ? `${(width / totalWidth) * 100}%` : `${width}px`
         settings.columns.forEach((column, columnIndex) => {
-          column.style.setProperty('width', `${getPrintColumnWidth(columnIndex, settings.widths)}px`, 'important')
+          column.style.setProperty('width', formatWidth(getPrintColumnWidth(columnIndex, settings.widths)), 'important')
         })
         Array.from(settings.table.rows).forEach((row) => {
           Array.from(row.cells).forEach((cell) => {
             const startColumn = settings.cellColumns.get(cell)
             if (startColumn === undefined) return
             const columnSpan = Math.max(1, cell.colSpan)
-            const cellWidth = Array.from({ length: columnSpan }, (_, offset) =>
+            const cellWidth = formatWidth(Array.from({ length: columnSpan }, (_, offset) =>
               getPrintColumnWidth(startColumn + offset, settings.widths),
-            ).reduce((total, width) => total + width, 0)
-            cell.style.setProperty('width', `${cellWidth}px`, 'important')
-            cell.style.setProperty('min-width', `${cellWidth}px`, 'important')
-            cell.style.setProperty('max-width', `${cellWidth}px`, 'important')
+            ).reduce((total, width) => total + width, 0))
+            cell.style.setProperty('width', cellWidth, 'important')
+            cell.style.setProperty('min-width', settings.fitToPage ? '0' : cellWidth, 'important')
+            cell.style.setProperty('max-width', settings.fitToPage ? 'none' : cellWidth, 'important')
           })
         })
       })
@@ -3407,6 +3415,8 @@ function App() {
     const orientationLandscapeButton = printWindow.document.getElementById('orientation-landscape')
     const setPrintOrientation = (orientation: 'portrait' | 'landscape') => {
       if (pageStyle) pageStyle.textContent = `@page { size: A4 ${orientation}; margin: 6mm; }`
+      // Prévia na largura útil da folha A4 (210/297mm menos 2×6mm de margem).
+      printSource?.style.setProperty('--print-page-width', orientation === 'portrait' ? '198mm' : '285mm')
       orientationPortraitButton?.classList.toggle('active', orientation === 'portrait')
       orientationLandscapeButton?.classList.toggle('active', orientation === 'landscape')
     }
@@ -3436,6 +3446,7 @@ function App() {
     printWindow.addEventListener('beforeprint', syncPrintSettings)
     printWindow.document.getElementById('print-now')?.addEventListener('click', () => printWindow.print())
     printWindow.document.getElementById('close-preview')?.addEventListener('click', () => printWindow.close())
+    setPrintOrientation(defaultPrintOrientation)
     syncPrintSettings()
     printWindow.focus()
   }
