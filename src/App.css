@@ -1151,7 +1151,8 @@ td strong {
 .gestao-pav-tag-overdue {
   background: #fef2f2;
   color: #b91c1c;
-  border-color: #fecaca;
+  border: 2px solid #dc2626;
+  font-weight: 800;
 }
 
 .gestao-panel2-table {
@@ -1190,6 +1191,10 @@ td strong {
 .gestao-week-table td {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.gestao-week-table .gestao-pav-list {
+  justify-content: center;
 }
 
 .gestao-week-table caption {
