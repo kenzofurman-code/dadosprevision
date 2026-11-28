@@ -3060,7 +3060,7 @@ function App() {
           : node.outerHTML)
         .join('')
     const baseHref = document.baseURI
-    const defaultPrintOrientation = ['matrix', 'panel3', 'restricoes'].includes(gestaoPanelTab) || source.querySelector('.gestao-week-table') ? 'landscape' : 'portrait'
+    const defaultPrintOrientation = ['matrix', 'panel2', 'panel3', 'restricoes'].includes(gestaoPanelTab) ? 'landscape' : 'portrait'
     printWindow.document.open()
     printWindow.document.write(`<!doctype html>
       <html lang="pt-BR">
@@ -3134,7 +3134,6 @@ function App() {
             .gestao-print-source .gestao-table caption { font-size: 22px; font-weight: 800; }
             .gestao-print-source .gestao-subhead { font-size: 15px; }
             .gestao-print-source .gestao-pav-tag { font-size: 20px; padding: 2px 6px; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
-            .gestao-print-source .gestao-overdue-count { font-size: 17px; white-space: normal; }
             .gestao-print-source .gestao-panel3-qty { font-size: 22px; }
             .gestao-print-source .a4-sheet-title { font-size: 22px; }
             .gestao-print-source .a4-sheet-subtitle { font-size: 15px; }
@@ -3574,7 +3573,22 @@ function App() {
           </tr></thead>
           <tbody>
             {!rows.length && <tr><td colSpan={weeks.length + (current ? 2 : 1)}>Nenhum serviço encontrado.</td></tr>}
-            {rows.map(row => (
+            {rows.map(row => {
+              // Painel 2: atividades atrasadas (terminaram antes do mês e não concluídas) viram cards
+              // vermelhos repartidos entre as semanas — 8 atrasadas em 4 semanas = 2 por semana.
+              const overdueFloors = current
+                ? (activities.get(row.service) ?? [])
+                    .filter(act => act.data_fim && new Date(act.data_fim) < month.start && (Number(act.progresso_realizado) || 0) < 1)
+                    .map(act => act.pavimento_nome || 'Sem pavimento')
+                    .sort((a, b) => (floorOrder.get(a) ?? Infinity) - (floorOrder.get(b) ?? Infinity) || compareNatural(a, b))
+                : []
+              const overdueByWeek = weeks.map((_, i) => {
+                const base = Math.floor(overdueFloors.length / weeks.length)
+                const extra = overdueFloors.length % weeks.length
+                const start = i * base + Math.min(i, extra)
+                return overdueFloors.slice(start, start + base + (i < extra ? 1 : 0))
+              })
+              return (
               <tr key={row.service} draggable
                 onDragStart={() => setDraggedGestaoRow({ panel, service: row.service })}
                 onDragEnd={() => setDraggedGestaoRow(null)}
@@ -3582,16 +3596,14 @@ function App() {
                 onDrop={() => handleGestaoRowDrop(panel, row.service, services)}>
                 <td className="service-col">{row.service}</td>
                 {'qtdePrevista' in row && <td><strong>{row.qtdePrevista.toFixed(2)}</strong>
-                  {row.qtdeAtrasada > 0 && <span className="gestao-overdue-count">
-                    {row.qtdeAtrasada} atrasada{row.qtdeAtrasada > 1 ? 's' : ''}<br />
-                    {row.pavimentos.filter(p => p.isOverdue).map(p => p.name).join(', ')}
-                  </span>}
+                  {row.qtdeAtrasada > 0 && <span className="gestao-overdue-paren"> ({row.qtdeAtrasada})</span>}
                 </td>}
                 {weeklyActivities(activities.get(row.service) ?? [], weeks, true).map((cell, i) => (
                   <td key={weeks[i].start}>
                     {!showFloors && <strong>{cell.count}</strong>}
-                    {showFloors && !cell.floors.size && (cell.count && !current ? cell.count + ' serv.' : '—')}
+                    {showFloors && !cell.floors.size && !overdueByWeek[i].length && (cell.count && !current ? cell.count + ' serv.' : '—')}
                     <div className="gestao-pav-list">
+                      {overdueByWeek[i].map((name, j) => <span key={`atrasada-${j}`} className="gestao-pav-tag gestao-pav-tag-overdue">{name}</span>)}
                       {showFloors && Array.from(cell.floors).sort((a, b) =>
                         (floorOrder.get(a) ?? Infinity) - (floorOrder.get(b) ?? Infinity) || compareNatural(a, b)
                       ).map(name => <span key={name} className="gestao-pav-tag">{name}</span>)}
@@ -3599,7 +3611,8 @@ function App() {
                   </td>
                 ))}
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
       )
@@ -4597,11 +4610,7 @@ function App() {
                                 <td className="service-col"><span className="gestao-service-drag"><GripVertical size={14} />{row.service}</span></td>
                                 <td>
                                   <strong>{row.qtdePrevista.toFixed(2)}</strong>
-                                  {row.qtdeAtrasada > 0 && (
-                                    <span className="gestao-overdue-count">
-                                      {row.qtdeAtrasada} atrasada{row.qtdeAtrasada === 1 ? '' : 's'}
-                                    </span>
-                                  )}
+                                  {row.qtdeAtrasada > 0 && <span className="gestao-overdue-paren"> ({row.qtdeAtrasada})</span>}
                                 </td>
                                 <td className="gestao-panel2-pavements">
                                   {row.pavimentos.length === 0 ? (
@@ -5428,11 +5437,7 @@ function App() {
                                 <td className="service-col">{row.service}</td>
                                 <td>
                                   <strong>{row.qtdePrevista.toFixed(2)}</strong>
-                                  {row.qtdeAtrasada > 0 && (
-                                    <span className="gestao-overdue-count">
-                                      {row.qtdeAtrasada} atrasada{row.qtdeAtrasada === 1 ? '' : 's'}
-                                    </span>
-                                  )}
+                                  {row.qtdeAtrasada > 0 && <span className="gestao-overdue-paren"> ({row.qtdeAtrasada})</span>}
                                 </td>
                                 <td className="gestao-panel2-pavements">
                                   {row.pavimentos.length === 0 ? (
