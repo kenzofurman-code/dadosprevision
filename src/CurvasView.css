@@ -1224,6 +1224,10 @@
   display: none;
 }
 
+.curvas-print-legend {
+  display: none;
+}
+
 /* Menu de Ajuste de Altura / Achatamento */
 .curvas-height-group {
   position: relative;
@@ -1429,22 +1433,67 @@
   }
 
   .curvas-print-brand h2 {
-    font-size: 13px !important;
+    font-size: 18px !important;
     font-weight: 800 !important;
     color: #173f38 !important;
     margin: 0 0 2px 0 !important;
   }
 
   .curvas-print-brand span {
-    font-size: 10px !important;
+    font-size: 13px !important;
     color: #475569 !important;
   }
 
   .curvas-print-meta {
     text-align: right !important;
-    font-size: 9.5px !important;
+    font-size: 12px !important;
     color: #334155 !important;
     line-height: 1.35 !important;
+  }
+
+  /* Valores e eixos legíveis no papel: os gráficos usam largura fixa A4, então px aqui = px impresso. */
+  .curvas-print-legend {
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 2px 20px;
+    margin: 0 0 4px 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: #1e293b;
+  }
+
+  .curvas-print-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .curvas-print-legend i {
+    display: inline-block;
+    width: 28px;
+    border-top-width: 3px;
+  }
+
+  .curvas-chart .curvas-axis-label {
+    font-size: 13px !important;
+  }
+
+  .curvas-chart .curvas-axis-month {
+    font-size: 12px !important;
+  }
+
+  .curvas-deviation-titles h4 {
+    font-size: 15px !important;
+  }
+
+  .curvas-chart-sublabel {
+    font-size: 11px !important;
+  }
+
+  .curvas-deviation-badge,
+  .curvas-bar-legend,
+  .curvas-bar-legend-item {
+    font-size: 13px !important;
   }
 
   .curvas-page-break {

@@ -1,6 +1,8 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { formatMonth, formatPercent, formatSignedPercent } from '../../lib/curvas-formatters'
+import { PRINT_CHART_WIDTH, labelStep, placeLabels } from '../../lib/curvas-labels'
+import type { LabelRect, LabelRequest } from '../../lib/curvas-labels'
 
 export interface MonthlyDataPoint {
   month: string
@@ -21,9 +23,11 @@ interface Props {
   perspectiveLabel?: string
   showValues?: boolean
   chartHeight?: number
+  printMode?: boolean
 }
 
-const MARGIN = { top: 24, right: 24, bottom: 42, left: 58 }
+const SCREEN_MARGIN = { top: 24, right: 24, bottom: 42, left: 58 }
+const PRINT_MARGIN = { top: 24, right: 24, bottom: 56, left: 66 }
 
 export function MonthlyAdvanceCharts({
   months,
@@ -34,7 +38,9 @@ export function MonthlyAdvanceCharts({
   perspectiveLabel = 'Físico',
   showValues = true,
   chartHeight = 230,
+  printMode = false,
 }: Props) {
+  const MARGIN = printMode ? PRINT_MARGIN : SCREEN_MARGIN
   const wrapRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(900)
   const [hoverIndex, setHoverIndex] = useState<number | null>(null)
@@ -118,7 +124,7 @@ export function MonthlyAdvanceCharts({
     })
   }, [windowMonths, range.start, plannedSeries, actualSeries, recordByPerspective])
 
-  const W = Math.max(500, width)
+  const W = printMode ? PRINT_CHART_WIDTH : Math.max(500, width)
   const chartWidth = W - MARGIN.left - MARGIN.right
 
   const x = useCallback(
@@ -126,7 +132,7 @@ export function MonthlyAdvanceCharts({
       if (windowMonths.length <= 1) return MARGIN.left + chartWidth / 2
       return MARGIN.left + (index * chartWidth) / (windowMonths.length - 1)
     },
-    [windowMonths.length, chartWidth],
+    [windowMonths.length, chartWidth, MARGIN.left],
   )
 
   const labelStride = Math.max(1, Math.ceil(windowMonths.length / Math.max(5, Math.floor(chartWidth / 74))))
@@ -159,7 +165,7 @@ export function MonthlyAdvanceCharts({
       const clamped = Math.max(0, Math.min(maxBarValue, val))
       return MARGIN.top + (1 - clamped / maxBarValue) * barInnerH
     },
-    [maxBarValue, barInnerH],
+    [maxBarValue, barInnerH, MARGIN.top],
   )
 
   const zeroBarY = yBar(0)
@@ -194,7 +200,7 @@ export function MonthlyAdvanceCharts({
       const clamped = Math.max(-yVarDomain, Math.min(yVarDomain, val))
       return MARGIN.top + ((yVarDomain - clamped) / (2 * yVarDomain)) * varInnerH
     },
-    [yVarDomain, varInnerH],
+    [yVarDomain, varInnerH, MARGIN.top],
   )
 
   const zeroVarY = yVar(0)
@@ -234,6 +240,71 @@ export function MonthlyAdvanceCharts({
     path += ` L ${x(last.index).toFixed(1)} ${zeroVarY.toFixed(1)} Z`
     return path
   }, [monthlyData, x, yVar, zeroVarY])
+
+  const valueFontSize = printMode ? 15 : 9
+  const valueStep = labelStep(slotWidth, '10,0%', valueFontSize)
+  let lastMeasuredIndex = -1
+  monthlyData.forEach((d) => { if (d.actualMonthly !== null) lastMeasuredIndex = d.index })
+  const anchorIndex = lastMeasuredIndex >= 0 ? lastMeasuredIndex : monthlyData.length - 1
+  const barRects: LabelRect[] = []
+  const barRequests: LabelRequest[] = []
+  monthlyData.forEach((d) => {
+    const cx = x(d.index)
+    const bars = [
+      { kind: 'planned', value: d.plannedMonthly, x: cx - barWidth - 1, color: plannedColor },
+      { kind: 'actual', value: d.actualMonthly, x: cx + 1, color: actualColor },
+    ]
+    bars.forEach((bar) => {
+      if (bar.value === null) return
+      const top = yBar(bar.value)
+      if (zeroBarY - top > 0) barRects.push({ x: bar.x, y: top, width: barWidth, height: zeroBarY - top })
+      if ((anchorIndex - d.index) % valueStep !== 0 || zeroBarY - top < 1) return
+      barRequests.push({
+        key: `${bar.kind}-${d.month}`,
+        x: bar.x + barWidth / 2,
+        y: top,
+        text: formatPercent(bar.value),
+        color: bar.color,
+        prefer: 'above',
+        priority: (d.index === anchorIndex ? 10 : 0) + (bar.kind === 'actual' ? 1 : 0),
+      })
+    })
+  })
+  const barLabels = showValues
+    ? placeLabels(barRequests, {
+      fontSize: valueFontSize,
+      bounds: { left: MARGIN.left - 20, right: W - 4, top: 2, bottom: zeroBarY - 2 },
+      obstacles: barRects,
+      levels: 5,
+    })
+    : []
+  const varLabels = showValues
+    ? placeLabels(
+      monthlyData.flatMap((d): LabelRequest[] => {
+        if (d.variationMonthly === null || (anchorIndex - d.index) % valueStep !== 0) return []
+        const isPos = d.variationMonthly > 0.0001
+        return [{
+          key: d.month,
+          x: x(d.index),
+          y: yVar(d.variationMonthly),
+          text: formatSignedPercent(d.variationMonthly),
+          color: isPos ? actualColor : '#dc2626',
+          prefer: isPos ? 'above' : 'below',
+          line: 0,
+          gap: 3,
+          priority: d.index === anchorIndex ? 1 : 0,
+        }]
+      }),
+      {
+        fontSize: valueFontSize,
+        bounds: { left: MARGIN.left - 20, right: W - 4, top: 2, bottom: varChartHeight - MARGIN.bottom - 2 },
+        lines: [
+          monthlyData.map((d) => d.variationMonthly === null ? null : { x: x(d.index), y: yVar(d.variationMonthly) }),
+          [{ x: MARGIN.left, y: zeroVarY }, { x: W - MARGIN.right, y: zeroVarY }],
+        ],
+      },
+    )
+    : []
 
   return (
     <div ref={wrapRef} className="curvas-monthly-wrapper">
@@ -366,18 +437,6 @@ export function MonthlyAdvanceCharts({
                         fill={plannedColor}
                         className="curvas-bar-rect planned"
                       />
-                      {showValues && pBarH >= 12 && (
-                        <text
-                          x={pBarX + barWidth / 2}
-                          y={pBarY - 4}
-                          textAnchor="middle"
-                          fill={plannedColor}
-                          fontSize={8.5}
-                          fontWeight={700}
-                        >
-                          {formatPercent(pVal)}
-                        </text>
-                      )}
                     </g>
                   )}
 
@@ -393,23 +452,20 @@ export function MonthlyAdvanceCharts({
                         fill={actualColor}
                         className="curvas-bar-rect actual"
                       />
-                      {showValues && rBarH >= 12 && (
-                        <text
-                          x={rBarX + barWidth / 2}
-                          y={rBarY - 4}
-                          textAnchor="middle"
-                          fill={actualColor}
-                          fontSize={8.5}
-                          fontWeight={700}
-                        >
-                          {formatPercent(rVal)}
-                        </text>
-                      )}
                     </g>
                   )}
                 </g>
               )
             })}
+
+            {barLabels.map((label) => label.leader && (
+              <line key={`leader-${label.key}`} {...label.leader} stroke={label.color} strokeWidth={1.2} />
+            ))}
+            {barLabels.map((label) => (
+              <text key={label.key} className="curvas-bar-value" x={label.textX} y={label.textY} textAnchor="middle" fill={label.color} fontWeight={800} style={{ fontSize: valueFontSize }}>
+                {label.text}
+              </text>
+            ))}
 
             {/* Hover crosshair */}
             {hoverIndex !== null && (
@@ -601,39 +657,17 @@ export function MonthlyAdvanceCharts({
               const cy = yVar(d.variationMonthly)
               const isPos = d.variationMonthly > 0.0001
               const dotColor = isPos ? actualColor : '#dc2626'
-              const badgeColor = isPos ? actualColor : '#dc2626'
-              const label = formatSignedPercent(d.variationMonthly)
-              const badgeWidth = Math.max(26, label.length * 5.2 + 8)
-              const badgeY = isPos ? cy - 18 : cy + 6
 
-              return (
-                <g key={`var-pt-${d.month}`}>
-                  <circle cx={cx} cy={cy} r={3.6} fill={dotColor} stroke="#ffffff" strokeWidth={1.5} />
-                  {showValues && (
-                    <g className="curvas-point-label">
-                      <rect
-                        x={cx - badgeWidth / 2}
-                        y={badgeY}
-                        width={badgeWidth}
-                        height={14}
-                        rx={2}
-                        fill={badgeColor}
-                      />
-                      <text
-                        x={cx}
-                        y={badgeY + 10}
-                        textAnchor="middle"
-                        fill="#ffffff"
-                        fontSize={8.5}
-                        fontWeight={700}
-                      >
-                        {label}
-                      </text>
-                    </g>
-                  )}
-                </g>
-              )
+              return <circle key={`var-pt-${d.month}`} cx={cx} cy={cy} r={3.6} fill={dotColor} stroke="#ffffff" strokeWidth={1.5} />
             })}
+
+            {varLabels.map((label) => (
+              <g key={`var-label-${label.key}`} className="curvas-point-label">
+                {label.leader && <line {...label.leader} stroke={label.color} strokeWidth={1.2} />}
+              <rect x={label.x} y={label.y} width={label.width} height={label.height} rx={3} fill={label.color} />
+                <text x={label.textX} y={label.textY} textAnchor="middle" fill="#ffffff" style={{ fontSize: valueFontSize }}>{label.text}</text>
+              </g>
+            ))}
 
             {/* Hover crosshair */}
             {hoverIndex !== null && (

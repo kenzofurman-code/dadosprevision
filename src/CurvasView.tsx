@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { ChangeEvent, CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import {
   ArrowDown,
@@ -23,6 +24,8 @@ import {
 import { CumulativeDeviationChart } from './components/curvas/CumulativeDeviationChart'
 import { MonthlyAdvanceCharts } from './components/curvas/MonthlyAdvanceCharts'
 import { formatMonth, formatPercent, formatSignedPercent } from './lib/curvas-formatters'
+import { PRINT_CHART_WIDTH, labelStep, placeLabels } from './lib/curvas-labels'
+import type { LabelLine, LabelRequest } from './lib/curvas-labels'
 import './CurvasView.css'
 
 type CurvePerspective = 'physical' | 'monetary'
@@ -613,6 +616,7 @@ function CurveChart({
   focusedId,
   onFocus,
   chartHeight = 230,
+  printMode = false,
 }: {
   months: string[]
   series: CurveSeries[]
@@ -624,6 +628,7 @@ function CurveChart({
   focusedId: string | null
   onFocus: (id: string | null) => void
   chartHeight?: number
+  printMode?: boolean
 }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
@@ -635,9 +640,9 @@ function CurveChart({
   const dragRef = useRef<{ pixel: number; index: number } | null>(null)
   const windowMonths = months.slice(range.start, range.end + 1)
   const visibleSeries = series.filter((item) => item.visible && item.points.some((point) => point.value !== null))
-  const W = Math.max(500, width)
+  const W = printMode ? PRINT_CHART_WIDTH : Math.max(500, width)
   const H = Math.max(180, chartHeight || height)
-  const margin = { top: 20, right: 24, bottom: showValues ? 46 : 38, left: 58 }
+  const margin = { top: 20, right: 24, bottom: printMode ? 60 : showValues ? 46 : 38, left: printMode ? 66 : 58 }
   const chartWidth = W - margin.left - margin.right
   const innerChartPlotHeight = H - margin.top - margin.bottom
   const x = (index: number) => margin.left + (windowMonths.length <= 1 ? chartWidth / 2 : (index * chartWidth) / (windowMonths.length - 1))
@@ -752,23 +757,36 @@ function CurveChart({
       if (plannedValue === null || actualValue === null) return []
       return [{ perspective, delta: actualValue - plannedValue }]
     })
-  const labelStackIndexes = new Map<string, number>()
-  for (let index = 0; index < windowMonths.length; index += 1) {
-    const stacks: Array<{ anchorY: number; nextIndex: number }> = []
-    visibleSeries.forEach((curve) => {
-      const point = curve.points[range.start + index]
-      if (point?.value === null || point?.value === undefined) return
-      const pointY = y(point.value)
-      let stack = stacks.find((candidate) => Math.abs(candidate.anchorY - pointY) < 18)
-      if (!stack) {
-        stack = { anchorY: pointY, nextIndex: 0 }
-        stacks.push(stack)
-      }
-      labelStackIndexes.set(`${curve.id}:${index}`, stack.nextIndex)
-      stack.anchorY = (stack.anchorY * stack.nextIndex + pointY) / (stack.nextIndex + 1)
-      stack.nextIndex += 1
+  const valueFontSize = printMode ? 15 : 9
+  const seriesLines: LabelLine[] = visibleSeries.map((curve) => (
+    curve.points.slice(range.start, range.end + 1).map((point, index) => point.value === null ? null : { x: x(index), y: y(point.value) })
+  ))
+  const valueStep = labelStep(windowMonths.length > 1 ? chartWidth / (windowMonths.length - 1) : chartWidth, '100,0%', valueFontSize)
+  const valueRequests: LabelRequest[] = showValues ? visibleSeries.flatMap((curve, lineIndex) => {
+    const points = curve.points.slice(range.start, range.end + 1)
+    let lastIndex = -1
+    points.forEach((point, index) => { if (point.value !== null) lastIndex = index })
+    return points.flatMap((point, index): LabelRequest[] => {
+      if (point.value === null || (lastIndex - index) % valueStep !== 0) return []
+      if (index !== lastIndex && isRepeatedActualValue(curve, range.start, index)) return []
+      return [{
+        key: `${curve.id}:${index}`,
+        x: x(index),
+        y: y(point.value),
+        text: formatPercent(point.value),
+        color: curve.color,
+        prefer: curve.kind === 'actual' ? 'below' : 'above',
+        line: lineIndex,
+        gap: 3,
+        priority: (index === lastIndex ? 1000 : 0) + (curve.kind === 'actual' ? 100 : 0) - lineIndex,
+      }]
     })
-  }
+  }) : []
+  const valueLabels = placeLabels(valueRequests, {
+    fontSize: valueFontSize,
+    bounds: { left: margin.left - 20, right: W - 4, top: 2, bottom: H - margin.bottom - 2 },
+    lines: seriesLines,
+  })
 
   return (
     <div ref={wrapRef} className="curvas-chart-wrap" style={{ height: H, minHeight: H }}>
@@ -820,30 +838,21 @@ function CurveChart({
               {showMarkers && points.map((point, index) => point.value === null ? null : (
                 <circle key={`${curve.id}-point-${index}`} className="curvas-marker" cx={x(index)} cy={y(point.value)} r={focusedId === curve.id ? 4 : 3} fill={curve.color} />
               ))}
-              {showValues && points.map((point, index) => {
-                if (point.value === null || point.value === undefined) return null
-                const label = formatPercent(point.value)
-                const labelWidth = Math.max(26, label.length * 5.2 + 8)
-                const stackIndex = labelStackIndexes.get(`${curve.id}:${index}`) || 0
-                const pointY = y(point.value)
-                const stackGap = 16
-                const isActual = curve.kind === 'actual'
-                const labelAboveY = isActual ? pointY + 7 + stackIndex * stackGap : pointY - 18 - stackIndex * stackGap
-                const labelY = (labelAboveY >= margin.top && labelAboveY <= H - margin.bottom - 15)
-                  ? labelAboveY
-                  : (isActual ? pointY - 18 : pointY + 7)
-                return (
-                  <g key={`${curve.id}-value-${index}`} className="curvas-point-label">
-                    <rect x={x(index) - labelWidth / 2} y={labelY} width={labelWidth} height={14} rx={2} fill={curve.color} />
-                    <text x={x(index)} y={labelY + 10} textAnchor="middle" fill="#ffffff" fontSize={8.5} fontWeight={700}>{label}</text>
-                  </g>
-                )
-              })}
               <path
                 className="curvas-hit-line"
                 d={buildPath(points, (index) => x(index), y)}
                 onClick={(event) => { event.stopPropagation(); onFocus(focusedId === curve.id ? null : curve.id) }}
               />
+            </g>
+          )
+        })}
+        {valueLabels.map((label) => {
+          const curveId = label.key.slice(0, label.key.lastIndexOf(':'))
+          return (
+            <g key={label.key} className="curvas-point-label" opacity={focusedId !== null && focusedId !== curveId ? 0.16 : 1}>
+              {label.leader && <line {...label.leader} stroke={label.color} strokeWidth={1.2} />}
+              <rect x={label.x} y={label.y} width={label.width} height={label.height} rx={3} fill={label.color} />
+              <text x={label.textX} y={label.textY} textAnchor="middle" fill="#ffffff" style={{ fontSize: valueFontSize }}>{label.text}</text>
             </g>
           )
         })}
@@ -1139,6 +1148,7 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
   const heightMenuRef = useRef<HTMLDivElement>(null)
   const printMenuRef = useRef<HTMLDivElement>(null)
   const [isPrintingAll, setIsPrintingAll] = useState(false)
+  const [printMode, setPrintMode] = useState(false)
   const [printMenuOpen, setPrintMenuOpen] = useState(false)
   const saveTimerRef = useRef<number | null>(null)
   const globalSaveTimerRef = useRef<number | null>(null)
@@ -1166,14 +1176,24 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
   }, [])
 
   useEffect(() => {
-    const handleAfterPrint = () => setIsPrintingAll(false)
+    // Ctrl+P também passa pelo layout de impressão (largura fixa A4 e letras maiores).
+    const handleBeforePrint = () => flushSync(() => setPrintMode(true))
+    const handleAfterPrint = () => {
+      setIsPrintingAll(false)
+      setPrintMode(false)
+    }
+    window.addEventListener('beforeprint', handleBeforePrint)
     window.addEventListener('afterprint', handleAfterPrint)
-    return () => window.removeEventListener('afterprint', handleAfterPrint)
+    return () => {
+      window.removeEventListener('beforeprint', handleBeforePrint)
+      window.removeEventListener('afterprint', handleAfterPrint)
+    }
   }, [])
 
   function handlePrint(mode: 'current' | 'all' = 'current') {
     setPrintMenuOpen(false)
     setHeightMenuOpen(false)
+    setPrintMode(true)
     if (mode === 'all') {
       setIsPrintingAll(true)
       setTimeout(() => {
@@ -1182,7 +1202,7 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
       }, 120)
     } else {
       setIsPrintingAll(false)
-      setTimeout(() => window.print(), 50)
+      setTimeout(() => window.print(), 120)
     }
   }
 
@@ -1799,6 +1819,14 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
                           <div><strong>Data:</strong> {new Date().toLocaleDateString('pt-BR')}</div>
                         </div>
                       </div>
+                      <div className="curvas-print-legend">
+                        {series.filter((curve) => curve.visible && curve.points.some((point) => point.value !== null)).map((curve) => (
+                          <span key={curve.id}>
+                            <i style={{ borderTopColor: curve.color, borderTopStyle: curve.style === 'solid' ? 'solid' : curve.style === 'dashed' ? 'dashed' : 'dotted' }} />
+                            {curve.displayLabel}
+                          </span>
+                        ))}
+                      </div>
                       <CurveChart
                         months={months}
                         series={series}
@@ -1809,7 +1837,8 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
                         showValues={showValues}
                         focusedId={focusedId}
                         onFocus={setFocusedId}
-                        chartHeight={chartHeight}
+                        chartHeight={printMode ? 370 : chartHeight}
+                        printMode={printMode}
                       />
                       {/* Gráfico de linha demonstrando o desvio acumulado na linha do tempo */}
                       <CumulativeDeviationChart
@@ -1820,7 +1849,8 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
                         showValues={showValues}
                         perspectiveLabel={reportPerspective === 'physical' ? 'Físico' : 'Financeiro'}
                         accentColor={currentActualSeries?.color || '#2563eb'}
-                        chartHeight={Math.max(110, Math.round(chartHeight * 0.58))}
+                        chartHeight={printMode ? 190 : Math.max(110, Math.round(chartHeight * 0.58))}
+                        printMode={printMode}
                       />
                     </div>
                   )}
@@ -1851,7 +1881,8 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
                         recordByPerspective={recordByPerspective[reportPerspective]}
                         perspectiveLabel={reportPerspective === 'physical' ? 'Físico' : 'Financeiro'}
                         showValues={showValues}
-                        chartHeight={chartHeight}
+                        chartHeight={printMode ? 370 : chartHeight}
+                        printMode={printMode}
                       />
                     </div>
                   )}

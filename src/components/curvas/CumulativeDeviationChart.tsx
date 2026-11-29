@@ -1,6 +1,8 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { formatMonth, formatPercent, formatSignedPercent } from '../../lib/curvas-formatters'
+import { PRINT_CHART_WIDTH, labelStep, placeLabels } from '../../lib/curvas-labels'
+import type { LabelRequest } from '../../lib/curvas-labels'
 
 interface Props {
   months: string[]
@@ -11,9 +13,11 @@ interface Props {
   perspectiveLabel?: string
   accentColor?: string
   chartHeight?: number
+  printMode?: boolean
 }
 
-const MARGIN = { top: 18, right: 24, bottom: 36, left: 58 }
+const SCREEN_MARGIN = { top: 18, right: 24, bottom: 36, left: 58 }
+const PRINT_MARGIN = { top: 18, right: 24, bottom: 52, left: 66 }
 
 export function CumulativeDeviationChart({
   months,
@@ -24,7 +28,9 @@ export function CumulativeDeviationChart({
   perspectiveLabel = 'Físico',
   accentColor = '#2563eb',
   chartHeight = 135,
+  printMode = false,
 }: Props) {
+  const MARGIN = printMode ? PRINT_MARGIN : SCREEN_MARGIN
   const wrapRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const [width, setWidth] = useState(900)
@@ -73,7 +79,7 @@ export function CumulativeDeviationChart({
     return null
   }, [items])
 
-  const W = Math.max(500, width)
+  const W = printMode ? PRINT_CHART_WIDTH : Math.max(500, width)
   const H = Math.max(110, chartHeight)
   const chartWidth = W - MARGIN.left - MARGIN.right
   const innerPlotHeight = H - MARGIN.top - MARGIN.bottom
@@ -83,7 +89,7 @@ export function CumulativeDeviationChart({
       if (windowMonths.length <= 1) return MARGIN.left + chartWidth / 2
       return MARGIN.left + (index * chartWidth) / (windowMonths.length - 1)
     },
-    [windowMonths.length, chartWidth],
+    [windowMonths.length, chartWidth, MARGIN.left],
   )
 
   // Max amplitude for symmetric zero centering
@@ -100,7 +106,7 @@ export function CumulativeDeviationChart({
       const clamped = Math.max(-yDomain, Math.min(yDomain, val))
       return MARGIN.top + ((yDomain - clamped) / (2 * yDomain)) * innerPlotHeight
     },
-    [yDomain, innerPlotHeight],
+    [yDomain, innerPlotHeight, MARGIN.top],
   )
 
   const zeroY = y(0)
@@ -153,6 +159,38 @@ export function CumulativeDeviationChart({
     path += ` L ${x(last.index).toFixed(1)} ${zeroY.toFixed(1)} Z`
     return path
   }, [validItems, x, y, zeroY])
+
+  const valueFontSize = printMode ? 15 : 9
+  let lastDeltaIndex = -1
+  items.forEach((item) => { if (item.delta !== null) lastDeltaIndex = item.index })
+  const valueStep = labelStep(windowMonths.length > 1 ? chartWidth / (windowMonths.length - 1) : chartWidth, '−10,0%', valueFontSize)
+  const valueLabels = showValues
+    ? placeLabels(
+      items.flatMap((item): LabelRequest[] => {
+        if (item.delta === null || (lastDeltaIndex - item.index) % valueStep !== 0) return []
+        const isPos = item.delta > 0.0001
+        return [{
+          key: item.month,
+          x: x(item.index),
+          y: y(item.delta),
+          text: formatSignedPercent(item.delta),
+          color: isPos ? '#2563eb' : '#dc2626',
+          prefer: isPos ? 'above' : 'below',
+          line: 0,
+          gap: 3,
+          priority: item.index === lastDeltaIndex ? 1 : 0,
+        }]
+      }),
+      {
+        fontSize: valueFontSize,
+        bounds: { left: MARGIN.left - 20, right: W - 4, top: 2, bottom: H - MARGIN.bottom - 2 },
+        lines: [
+          items.map((item) => item.delta === null ? null : { x: x(item.index), y: y(item.delta) }),
+          [{ x: MARGIN.left, y: zeroY }, { x: W - MARGIN.right, y: zeroY }],
+        ],
+      },
+    )
+    : []
 
   return (
     <div className="curvas-deviation-card">
@@ -305,32 +343,17 @@ export function CumulativeDeviationChart({
             const cy = y(item.delta)
             const isPos = item.delta > 0.0001
             const dotColor = isPos ? '#2563eb' : '#dc2626'
-            const badgeColor = isPos ? '#2563eb' : '#dc2626'
-            const badgeLabel = formatSignedPercent(item.delta)
-            const badgeWidth = Math.max(26, badgeLabel.length * 5.2 + 8)
-            const badgeY = isPos ? cy - 18 : cy + 6
 
-            return (
-              <g key={`dev-pt-${item.month}`}>
-                <circle cx={cx} cy={cy} r={3.6} fill={dotColor} stroke="#ffffff" strokeWidth={1.5} />
-                {showValues && (
-                  <g className="curvas-point-label">
-                    <rect
-                      x={cx - badgeWidth / 2}
-                      y={badgeY}
-                      width={badgeWidth}
-                      height={14}
-                      rx={2}
-                      fill={badgeColor}
-                    />
-                    <text x={cx} y={badgeY + 10} textAnchor="middle" fill="#ffffff" fontSize={9} fontWeight={700}>
-                      {badgeLabel}
-                    </text>
-                  </g>
-                )}
-              </g>
-            )
+            return <circle key={`dev-pt-${item.month}`} cx={cx} cy={cy} r={3.6} fill={dotColor} stroke="#ffffff" strokeWidth={1.5} />
           })}
+
+          {valueLabels.map((label) => (
+            <g key={`dev-label-${label.key}`} className="curvas-point-label">
+              {label.leader && <line {...label.leader} stroke={label.color} strokeWidth={1.2} />}
+              <rect x={label.x} y={label.y} width={label.width} height={label.height} rx={3} fill={label.color} />
+              <text x={label.textX} y={label.textY} textAnchor="middle" fill="#ffffff" style={{ fontSize: valueFontSize }}>{label.text}</text>
+            </g>
+          ))}
 
           {/* Hover indicator */}
           {hoverIndex !== null && items[hoverIndex] && (
