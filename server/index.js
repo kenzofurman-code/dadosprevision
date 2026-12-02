@@ -45,6 +45,9 @@ import { obterPainelTeorico, salvarMesBase } from './painel-teorico-db.js'
 import { sincronizarIncc, sincronizarInccSeVazio } from './incc.js'
 import { criarCliente } from './diario-client.js'
 import { executarSincronizacaoDiario } from './diario-sync.js'
+import { criarClienteCatraca } from './catraca-client.js'
+import { executarSincronizacaoCatraca } from './catraca-sync.js'
+import { repoCatraca } from './catraca-db.js'
 import { validarData } from './diario-consulta.js'
 
 dotenv.config()
@@ -513,6 +516,26 @@ async function start() {
       console.log('TOKEN_DIARIO não definido: sincronização do Diário de Obra desativada.')
     } else {
       console.warn(`CRON_SCHEDULE_DIARIO inválido ("${scheduleDiario}"): sincronização do Diário de Obra não agendada.`)
+    }
+
+    // Catracas (Autodoc): só agenda com usuário e senha. Horário de Brasília explícito (09:30 e 17:30, antes dos resumos).
+    // O cliente é criado uma vez, fora do cron, para o refreshToken ficar em memória e evitar logins novos.
+    const usuarioAutodoc = process.env.AUTODOC_USUARIO
+    const senhaAutodoc = process.env.AUTODOC_SENHA
+    const scheduleCatraca = process.env.CRON_SCHEDULE_CATRACA || '30 9,17 * * *'
+    if (usuarioAutodoc && senhaAutodoc && cron.validate(scheduleCatraca)) {
+      const clienteCatraca = criarClienteCatraca({ usuario: usuarioAutodoc, senha: senhaAutodoc })
+      cron.schedule(scheduleCatraca, () => {
+        console.log(`[CRON] Coletando catracas (${new Date().toISOString()})...`)
+        executarSincronizacaoCatraca({ client: clienteCatraca, repo: repoCatraca, log: console.log })
+          .then((r) => console.log(`[CRON] Catracas: ${r.ignorado ? 'já em execução' : `${r.status}, ${r.passagens_novas} passagens novas, ${r.colaboradores} colaboradores, ${r.erros.length} erros`}`))
+          .catch((err) => console.error('[CRON] Erro na coleta das catracas:', err.message))
+      }, { timezone: 'America/Sao_Paulo' })
+      console.log(`Agendador das catracas ativo com regra: ${scheduleCatraca} (America/Sao_Paulo)`)
+    } else if (!usuarioAutodoc || !senhaAutodoc) {
+      console.log('AUTODOC_USUARIO/AUTODOC_SENHA não definidos: coleta das catracas desativada.')
+    } else {
+      console.warn(`CRON_SCHEDULE_CATRACA inválido ("${scheduleCatraca}"): coleta das catracas não agendada.`)
     }
 
     // INCC-DI (Painel 9): busca na subida se a tabela estiver vazia e todo dia (padrão 07:00).

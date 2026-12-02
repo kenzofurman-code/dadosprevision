@@ -104,3 +104,11 @@ Detalhado em `mega/deploy/DEPLOY_VPS.md`. Resumo:
   `CRON_SCHEDULE_DIARIO`); nada mais escreve nele. A API do Diário é somente leitura e limitada a 150
   requisições por minuto — a primeira carga (`npm run sync:diario`) leva ~20 min. `TOKEN_DIARIO` só vive no
   `.env`. Testes de SQL do Diário: `DIARIO_TEST_DB=1` com um Postgres descartável cujo nome contenha "teste".
+- O schema `catraca` é dono exclusivo da coleta das catracas (`server/catraca-sync.js`, cron
+  `CRON_SCHEDULE_CATRACA`, padrão 09:30 e 17:30 de Brasília); nada mais escreve nele. A coleta é somente
+  leitura numa API **interna e não documentada** da Autodoc (login `sso.autodoc.com.br`, entrada pelo GD4,
+  `workforce-ng-api`), que pode mudar sem aviso. Usa a **conta pessoal do usuário** (`AUTODOC_USUARIO`/
+  `AUTODOC_SENHA`, só no `.env`): tokens ficam só em memória, nunca em banco/arquivo/log, e **não se roda
+  contra o Autodoc real sem combinar com o usuário** (um login novo pode derrubar a sessão dele). Sem CPF no
+  banco. Design: `docs/superpowers/specs/2026-12-02-catraca-coleta-design.md`. Testes de SQL:
+  `CATRACA_TEST_DB=1`, mesmas regras do Diário.
