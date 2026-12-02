@@ -153,6 +153,34 @@ test('getGd4Html aceita caminho ou URL absoluta e manda os cookies do GD4', asyn
   assert.match(ultima, /accessToken=acc-1/)
 })
 
+test('redirecionamento para http não recebe os tokens', async () => {
+  const amb = ambiente(rotasPadrao({ [`GET ${ACESSAR}`]: () => resposta(302, { location: 'http://gd4.autodoc.com.br/dashboard/passo' }) }))
+  await assert.rejects(() => novoCliente(amb).entrar(), /HTTPS/)
+  assert.ok(!amb.chamadas.some((c) => c.url.startsWith('http:')))
+})
+
+test('getGd4Html recusa http e outro host sem fazer a requisição', async () => {
+  const amb = ambiente(rotasPadrao())
+  const cliente = novoCliente(amb)
+  await cliente.entrar()
+  const antes = amb.chamadas.length
+  await assert.rejects(() => cliente.getGd4Html('http://gd4.autodoc.com.br/dashboard/x'), /HTTPS|GD4/)
+  await assert.rejects(() => cliente.getGd4Html('https://outro.exemplo.com/x'), /GD4/)
+  assert.equal(amb.chamadas.length, antes)
+})
+
+test('getGd4Html resolve link relativo contra a última página do GD4', async () => {
+  const lista = `${GD4}/dashboard/empresa/colaborador/listar?has_search=1&filtrar=1`
+  const amb = ambiente(rotasPadrao({
+    [`GET ${lista}`]: () => resposta(200, { text: 'p1' }),
+    [`GET ${GD4}/dashboard/empresa/colaborador/listar?page=2`]: () => resposta(200, { text: 'p2' }),
+  }))
+  const cliente = novoCliente(amb)
+  await cliente.entrar()
+  await cliente.getGd4Html('/dashboard/empresa/colaborador/listar?has_search=1&filtrar=1')
+  assert.equal(await cliente.getGd4Html('?page=2'), 'p2')
+})
+
 test('erros HTTP não vazam tokens, cookies nem a query', async () => {
   const amb = ambiente(rotasPadrao({ [`GET ${WF}/devices?page=1`]: () => resposta(500, { json: {} }) }))
   const cliente = novoCliente(amb)

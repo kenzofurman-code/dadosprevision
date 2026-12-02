@@ -130,6 +130,16 @@ test('para na página vazia antes do total', async () => {
   assert.equal(r.passagens_novas, 50)
 })
 
+test('sem total na resposta segue até a página vazia', async () => {
+  const semTotal = (data, page) => ({ data, page, page_size: 50 })
+  const r = await rodar(clienteFalso(rotasUmaCatraca({
+    [logs('d1', 1)]: semTotal(passagens('p1', 50), 1),
+    [logs('d1', 2)]: semTotal(passagens('p2', 50), 2),
+    [logs('d1', 3)]: semTotal([], 3),
+  })), repoFalso())
+  assert.equal(r.passagens_novas, 100)
+})
+
 test('teto de páginas vira erro na catraca', async () => {
   const rotas = rotasUmaCatraca()
   for (let n = 1; n <= 1001; n++) rotas[logs('d1', n)] = pagina([{ id: `x${n}`, device_id: 'd1' }], 999999, n)

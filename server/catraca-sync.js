@@ -16,7 +16,8 @@ async function paginar(client, montarCaminho, gravar) {
     const dados = Array.isArray(r?.data) ? r.data : []
     if (!dados.length) return
     await gravar(dados)
-    if (page * (r.page_size ?? PAGE_SIZE) >= (r.total ?? 0)) return
+    // Sem `total` numérico, segue até a página vazia em vez de parar na primeira (não perde dados em silêncio).
+    if (typeof r.total === 'number' && page * (r.page_size ?? PAGE_SIZE) >= r.total) return
   }
   throw new Error(`Paginação passou de ${MAX_PAGINAS} páginas em ${montarCaminho(1).split('?')[0]}`)
 }

@@ -48,6 +48,8 @@ export function criarClienteCatraca({
   }
 
   async function requisitar(url, { method = 'GET', corpo, redirect } = {}) {
+    // Nunca manda tokens, cookies ou senha sem TLS (ex.: Location com http:// gerado atrás de proxy).
+    if (new URL(url).protocol !== 'https:') throw new Error(`Endereço sem HTTPS recusado em ${servico(url)}.`)
     if (pausaMs > 0) await dormir(pausaMs)
     const headers = { accept: 'application/json, text/html' }
     const cookie = cabecalhoCookie(url)
@@ -126,9 +128,13 @@ export function criarClienteCatraca({
     return json?.result ?? json
   }
 
+  let ultimaPaginaGd4 = GD4
+
+  // Links relativos (ex.: "?page=2") são resolvidos contra a última página lida, como no navegador.
   async function getGd4Html(caminhoOuUrl) {
-    const url = new URL(caminhoOuUrl, GD4).href
-    if (new URL(url).host !== new URL(GD4).host) throw new Error('getGd4Html aceita só endereços do GD4.')
+    const url = new URL(caminhoOuUrl, ultimaPaginaGd4).href
+    if (new URL(url).origin !== GD4) throw new Error('getGd4Html aceita só endereços HTTPS do GD4.')
+    ultimaPaginaGd4 = url
     const res = await requisitar(url)
     guardarCookies(url, res)
     if (!res.ok) throw new Error(`GD4 respondeu ${res.status} em ${caminhoLimpo(url)}`)
