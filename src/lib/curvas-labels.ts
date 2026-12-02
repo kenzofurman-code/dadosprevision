@@ -1,6 +1,8 @@
 // Posiciona rótulos de valor dos gráficos de curvas sem sobreposição: cada rótulo fica logo acima ou
 // abaixo do próprio ponto, nunca em cima de outro rótulo, de uma barra ou da linha de outra curva.
 
+import { formatMonth } from './curvas-formatters'
+
 /** Largura útil de uma folha A4 paisagem (297mm − margens) em px CSS: o SVG impresso fica 1:1. */
 export const PRINT_CHART_WIDTH = 1060
 
@@ -117,4 +119,99 @@ export function placeLabels(
     })
   }
   return placed
+}
+
+/** Faixa vertical (topo e base) ocupada pelas linhas entre x1 e x2; null quando nenhuma linha passa ali. */
+export function linesExtent(lines: LabelLine[], x1: number, x2: number) {
+  let top = Infinity
+  let bottom = -Infinity
+  for (const line of lines) {
+    for (let i = 0; i < line.length; i += 1) {
+      const p = line[i]
+      if (!p) continue
+      if (p.x >= x1 && p.x <= x2) {
+        top = Math.min(top, p.y)
+        bottom = Math.max(bottom, p.y)
+      }
+      const q = line[i + 1]
+      if (!q) continue
+      for (const edge of [x1, x2]) {
+        if (edge < Math.min(p.x, q.x) || edge > Math.max(p.x, q.x) || p.x === q.x) continue
+        const y = p.y + ((edge - p.x) * (q.y - p.y)) / (q.x - p.x)
+        top = Math.min(top, y)
+        bottom = Math.max(bottom, y)
+      }
+    }
+  }
+  return top === Infinity ? null : { top, bottom }
+}
+
+export type LabelColumn = { x: number; items: Array<{ key: string; text: string; color: string; value: number }> }
+
+/**
+ * Empilha os valores de cada mês numa coluna com o mesmo espaçamento entre todos os rótulos, na mesma
+ * ordem vertical das curvas, acima de todas as linhas (ou abaixo, se não couber em cima). Assim nenhum
+ * rótulo cobre ponto, linha ou outro rótulo.
+ */
+export function stackLabels(
+  columns: LabelColumn[],
+  options: {
+    fontSize: number
+    bounds: { left: number; right: number; top: number; bottom: number }
+    lines: LabelLine[]
+    obstacles?: LabelRect[]
+  },
+): PlacedLabel[] {
+  const { fontSize, bounds, lines, obstacles = [] } = options
+  const spacing = Math.max(3, Math.round(fontSize * 0.3))
+  const placed: PlacedLabel[] = []
+  for (const column of columns) {
+    if (!column.items.length) continue
+    const items = [...column.items].sort((a, b) => b.value - a.value)
+    const width = Math.max(...items.map((item) => labelSize(item.text, fontSize).width))
+    const height = labelSize('0', fontSize).height
+    const stackHeight = items.length * height + (items.length - 1) * spacing
+    const x = Math.max(bounds.left, Math.min(bounds.right - width, column.x - width / 2))
+    const extent = linesExtent(lines, x - 2, x + width + 2)
+    if (!extent) continue
+    const aboveTop = extent.top - spacing - stackHeight
+    const belowTop = extent.bottom + spacing
+    const stackAt = (top: number) => items.map((item, index) => ({ x, y: top + index * (height + spacing), width, height, item }))
+    const rects = [
+      aboveTop >= bounds.top ? stackAt(aboveTop) : null,
+      belowTop + stackHeight <= bounds.bottom ? stackAt(belowTop) : null,
+    ].find((stack) => stack && !stack.some((rect) => (
+      placed.some((label) => overlaps(label, rect)) || obstacles.some((obstacle) => overlaps(obstacle, rect))
+    )))
+    if (!rects) continue
+    rects.forEach(({ item, ...rect }) => placed.push({
+      ...rect,
+      key: item.key,
+      text: item.text,
+      color: item.color,
+      textX: rect.x + rect.width / 2,
+      textY: rect.y + rect.height / 2 + fontSize * 0.36,
+      leader: null,
+    }))
+  }
+  return placed
+}
+
+export type CurrentMonthInput = { x: number; top: number; bottom: number; month: string; fontSize: number; lines: LabelLine[] }
+
+/** Onde vai o texto vertical do mês atual: no espaço livre abaixo das curvas, se couber; senão no alto. */
+export function currentMonthLayout({ x, top, bottom, month, fontSize, lines }: CurrentMonthInput) {
+  const text = `Mês atual · ${formatMonth(month)}`
+  const textLength = text.length * fontSize * 0.6
+  const extent = linesExtent(lines, x - 2, x + 2)
+  const atBottom = !extent || bottom - extent.bottom - 8 >= textLength
+  const textX = x - fontSize * 0.4
+  const textY = atBottom ? bottom - 4 : top + 4
+  const rect: LabelRect = {
+    x: x - fontSize * 1.3,
+    y: atBottom ? textY - textLength : textY,
+    width: fontSize * 1.3 + 2,
+    height: textLength,
+  }
+  return { text, textX, textY, atBottom, rect }
 }

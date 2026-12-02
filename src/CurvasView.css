@@ -297,12 +297,12 @@
 }
 
 .curvas-grid-line {
-  stroke: #e7efec;
+  stroke: #bfcdc8;
   stroke-width: 1;
 }
 
 .curvas-grid-line.vertical {
-  stroke: #f0f4f2;
+  stroke: #bfcdc8;
 }
 
 .curvas-axis-line,
@@ -1226,6 +1226,11 @@
 
 .curvas-print-legend {
   display: none;
+}
+
+.curvas-range-buttons {
+  display: flex;
+  gap: 6px;
 }
 
 /* Menu de Ajuste de Altura / Achatamento */

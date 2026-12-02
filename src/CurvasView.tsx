@@ -24,8 +24,9 @@ import {
 import { CumulativeDeviationChart } from './components/curvas/CumulativeDeviationChart'
 import { MonthlyAdvanceCharts } from './components/curvas/MonthlyAdvanceCharts'
 import { formatMonth, formatPercent, formatSignedPercent } from './lib/curvas-formatters'
-import { PRINT_CHART_WIDTH, labelStep, placeLabels } from './lib/curvas-labels'
-import type { LabelLine, LabelRequest } from './lib/curvas-labels'
+import { PRINT_CHART_WIDTH, currentMonthLayout, labelStep, stackLabels } from './lib/curvas-labels'
+import { CurrentMonthMarker } from './components/curvas/CurrentMonthMarker'
+import type { LabelColumn, LabelLine } from './lib/curvas-labels'
 import './CurvasView.css'
 
 type CurvePerspective = 'physical' | 'monetary'
@@ -741,7 +742,7 @@ function CurveChart({
     ? 18
     : Math.max(8, Math.min(wrapHeight - 8, svgOffsetY + hoverY * svgScaleY + (tooltipBelow ? 14 : -14)))
   const labelStride = Math.max(1, Math.ceil(windowMonths.length / Math.max(5, Math.floor(chartWidth / 74))))
-  const gridValues = Array.from({ length: Math.ceil(topValue / 0.2) + 1 }, (_, index) => Math.min(topValue, index * 0.2))
+  const gridValues = Array.from({ length: Math.floor(topValue / 0.1 + 0.0001) + 1 }, (_, index) => index * 0.1)
   const hoverMonthLabel = hoveredMonth ? formatMonth(hoveredMonth) : ''
   const hoverMonthPillWidth = Math.max(44, hoverMonthLabel.length * 6 + 12)
   const hoverMonthPillX = hoverIndex === null
@@ -757,35 +758,43 @@ function CurveChart({
       if (plannedValue === null || actualValue === null) return []
       return [{ perspective, delta: actualValue - plannedValue }]
     })
-  const valueFontSize = printMode ? 15 : 9
+  // Visão de um ano (até 13 meses) cabe com letra maior na folha impressa.
+  const valueFontSize = printMode ? (windowMonths.length <= 13 ? 19 : 15) : 9
   const seriesLines: LabelLine[] = visibleSeries.map((curve) => (
     curve.points.slice(range.start, range.end + 1).map((point, index) => point.value === null ? null : { x: x(index), y: y(point.value) })
   ))
   const valueStep = labelStep(windowMonths.length > 1 ? chartWidth / (windowMonths.length - 1) : chartWidth, '100,0%', valueFontSize)
-  const valueRequests: LabelRequest[] = showValues ? visibleSeries.flatMap((curve, lineIndex) => {
-    const points = curve.points.slice(range.start, range.end + 1)
-    let lastIndex = -1
-    points.forEach((point, index) => { if (point.value !== null) lastIndex = index })
-    return points.flatMap((point, index): LabelRequest[] => {
-      if (point.value === null || (lastIndex - index) % valueStep !== 0) return []
-      if (index !== lastIndex && isRepeatedActualValue(curve, range.start, index)) return []
-      return [{
-        key: `${curve.id}:${index}`,
-        x: x(index),
-        y: y(point.value),
-        text: formatPercent(point.value),
-        color: curve.color,
-        prefer: curve.kind === 'actual' ? 'below' : 'above',
-        line: lineIndex,
-        gap: 3,
-        priority: (index === lastIndex ? 1000 : 0) + (curve.kind === 'actual' ? 100 : 0) - lineIndex,
-      }]
+  const actualForAnchor = visibleSeries.find((curve) => curve.kind === 'actual')
+  let anchorIndex = windowMonths.length - 1
+  if (actualForAnchor) {
+    for (let index = windowMonths.length - 1; index >= 0; index -= 1) {
+      if (actualForAnchor.points[range.start + index]?.value !== null && actualForAnchor.points[range.start + index]?.value !== undefined) {
+        anchorIndex = index
+        break
+      }
+    }
+  }
+  const valueColumns: LabelColumn[] = showValues
+    ? windowMonths.flatMap((_, index) => {
+      if ((anchorIndex - index) % valueStep !== 0) return []
+      const items = visibleSeries.flatMap((curve) => {
+        const value = curve.points[range.start + index]?.value
+        if (value === null || value === undefined) return []
+        if (index !== anchorIndex && isRepeatedActualValue(curve, range.start, index)) return []
+        return [{ key: `${curve.id}:${index}`, text: formatPercent(value), color: curve.color, value }]
+      })
+      return [{ x: x(index), items }]
     })
-  }) : []
-  const valueLabels = placeLabels(valueRequests, {
+    : []
+  const currentIndex = windowMonths.indexOf(currentMonthKey())
+  const currentMarker = currentIndex >= 0
+    ? { x: x(currentIndex), top: margin.top, bottom: H - margin.bottom, month: windowMonths[currentIndex], fontSize: printMode ? 13 : 10, lines: seriesLines }
+    : null
+  const valueLabels = stackLabels(valueColumns, {
     fontSize: valueFontSize,
     bounds: { left: margin.left - 20, right: W - 4, top: 2, bottom: H - margin.bottom - 2 },
     lines: seriesLines,
+    obstacles: currentMarker ? [currentMonthLayout(currentMarker).rect] : [],
   })
 
   return (
@@ -813,9 +822,7 @@ function CurveChart({
         ))}
         {windowMonths.map((month, index) => (
           <g key={month}>
-            {(index % labelStride === 0 || index === windowMonths.length - 1) && (
-              <line className="curvas-grid-line vertical" x1={monthX(index)} x2={monthX(index)} y1={margin.top} y2={H - margin.bottom} />
-            )}
+            <line className="curvas-grid-line vertical" x1={monthX(index)} x2={monthX(index)} y1={margin.top} y2={H - margin.bottom} />
             <line className="curvas-axis-tick" x1={monthX(index)} x2={monthX(index)} y1={H - margin.bottom} y2={H - margin.bottom + 5} />
             {(index % labelStride === 0 || index === windowMonths.length - 1) && (
               <text className="curvas-axis-label curvas-axis-month" x={monthX(index)} y={H - margin.bottom + 18} textAnchor="end" transform={`rotate(-45 ${monthX(index)} ${H - margin.bottom + 18})`}>{formatMonth(month)}</text>
@@ -823,6 +830,7 @@ function CurveChart({
           </g>
         ))}
         <line className="curvas-axis-line" x1={margin.left} x2={W - margin.right} y1={H - margin.bottom} y2={H - margin.bottom} />
+        {currentMarker && <CurrentMonthMarker {...currentMarker} />}
         {visibleSeries.map((curve) => {
           const dimmed = focusedId !== null && focusedId !== curve.id
           const points = curve.points.slice(range.start, range.end + 1)
@@ -1411,6 +1419,19 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
     setRange({ start: 0, end: Math.max(0, months.length - 1) })
   }, [projectId, months.length])
 
+  const currentYearRange = useMemo(() => {
+    const year = currentMonthKey().slice(0, 4)
+    const start = months.findIndex((month) => month.startsWith(year))
+    if (start < 0) return null
+    let end = start
+    while (end + 1 < months.length && months[end + 1].startsWith(year)) end += 1
+    return { start, end }
+  }, [months])
+
+  function showCurrentYear() {
+    if (currentYearRange) setRange(currentYearRange)
+  }
+
   useEffect(() => {
     if (configState !== 'ready' || !projectId || !storedCurves) return
     if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current)
@@ -1793,9 +1814,14 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
                   <strong>{hasAnyData ? `${months.length} meses disponíveis` : 'Sem dados de curva'}</strong>
                   <span>{activePage === 'curva_s' ? 'Curva S e Gráfico de Desvio Acumulado · Arraste para zoom' : 'Avanço Mensal e Variação Realizado x Previsto'}</span>
                 </div>
-                <button type="button" className="curvas-secondary-button" onClick={() => setRange({ start: 0, end: Math.max(0, months.length - 1) })} disabled={!months.length}>
-                  <RotateCcw size={14} /> Período completo
-                </button>
+                <div className="curvas-range-buttons">
+                  <button type="button" className="curvas-secondary-button" onClick={showCurrentYear} disabled={!currentYearRange} title="Mostra só os meses do ano corrente — menos meses, letra maior na impressão">
+                    Ano corrente
+                  </button>
+                  <button type="button" className="curvas-secondary-button" onClick={() => setRange({ start: 0, end: Math.max(0, months.length - 1) })} disabled={!months.length}>
+                    <RotateCcw size={14} /> Período completo
+                  </button>
+                </div>
               </div>
 
               {loading || configState === 'loading' ? (

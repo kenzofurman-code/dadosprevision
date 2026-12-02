@@ -1,8 +1,9 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { formatMonth, formatPercent, formatSignedPercent } from '../../lib/curvas-formatters'
-import { PRINT_CHART_WIDTH, labelStep, placeLabels } from '../../lib/curvas-labels'
-import type { LabelRequest } from '../../lib/curvas-labels'
+import { PRINT_CHART_WIDTH, currentMonthLayout, labelStep, placeLabels } from '../../lib/curvas-labels'
+import type { LabelLine, LabelRequest } from '../../lib/curvas-labels'
+import { CurrentMonthMarker } from './CurrentMonthMarker'
 
 interface Props {
   months: string[]
@@ -160,7 +161,16 @@ export function CumulativeDeviationChart({
     return path
   }, [validItems, x, y, zeroY])
 
-  const valueFontSize = printMode ? 15 : 9
+  const valueFontSize = printMode ? (windowMonths.length <= 13 ? 19 : 15) : 9
+  const now = new Date()
+  const currentIndex = windowMonths.indexOf(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`)
+  // A linha do zero é só referência: o rótulo pode passar por ela para ficar colado ao ponto.
+  const deviationLines: LabelLine[] = [
+    items.map((item) => item.delta === null ? null : { x: x(item.index), y: y(item.delta) }),
+  ]
+  const currentMarker = currentIndex >= 0
+    ? { x: x(currentIndex), top: MARGIN.top, bottom: H - MARGIN.bottom, month: windowMonths[currentIndex], fontSize: printMode ? 13 : 10, lines: deviationLines }
+    : null
   let lastDeltaIndex = -1
   items.forEach((item) => { if (item.delta !== null) lastDeltaIndex = item.index })
   const valueStep = labelStep(windowMonths.length > 1 ? chartWidth / (windowMonths.length - 1) : chartWidth, '−10,0%', valueFontSize)
@@ -184,10 +194,8 @@ export function CumulativeDeviationChart({
       {
         fontSize: valueFontSize,
         bounds: { left: MARGIN.left - 20, right: W - 4, top: 2, bottom: H - MARGIN.bottom - 2 },
-        lines: [
-          items.map((item) => item.delta === null ? null : { x: x(item.index), y: y(item.delta) }),
-          [{ x: MARGIN.left, y: zeroY }, { x: W - MARGIN.right, y: zeroY }],
-        ],
+        lines: deviationLines,
+        obstacles: currentMarker ? [currentMonthLayout(currentMarker).rect] : [],
       },
     )
     : []
@@ -272,16 +280,13 @@ export function CumulativeDeviationChart({
             const showMonth = i % labelStride === 0 || i === windowMonths.length - 1
             return (
               <g key={`x-tick-${m}`}>
-                {showMonth && (
-                  <line
-                    className="curvas-grid-line vertical"
-                    x1={mx}
-                    x2={mx}
-                    y1={MARGIN.top}
-                    y2={H - MARGIN.bottom}
-                    stroke="#f1f5f9"
-                  />
-                )}
+                <line
+                  className="curvas-grid-line vertical"
+                  x1={mx}
+                  x2={mx}
+                  y1={MARGIN.top}
+                  y2={H - MARGIN.bottom}
+                />
                 <line
                   className="curvas-axis-tick"
                   x1={mx}
@@ -304,6 +309,8 @@ export function CumulativeDeviationChart({
               </g>
             )
           })}
+
+          {currentMarker && <CurrentMonthMarker {...currentMarker} />}
 
           {/* Area fill */}
           {areaPolygons && (
