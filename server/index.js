@@ -48,6 +48,7 @@ import { executarSincronizacaoDiario } from './diario-sync.js'
 import { criarClienteCatraca } from './catraca-client.js'
 import { executarSincronizacaoCatraca } from './catraca-sync.js'
 import { repoCatraca } from './catraca-db.js'
+import { resumoCatraca, dadosCatraca, validarDiaPainel } from './catraca-painel-db.js'
 import { validarData } from './diario-consulta.js'
 
 dotenv.config()
@@ -449,6 +450,20 @@ app.get('/api/diario/indicadores', rota((req) => indicadoresDiario({
   dataInicio: validarData(req.query.dataInicio, 'dataInicio'),
   dataFim: validarData(req.query.dataFim, 'dataFim'),
 })))
+
+// Painel "Dados catracas" (somente leitura no schema catraca).
+app.get('/api/catraca/resumo', rota(async (req) => ({ resumo: await resumoCatraca(validarDiaPainel(req.query.dia)) })))
+app.get('/api/catraca/data', rota((req) => {
+  const tabela = texto(req.query.table)
+  if (!tabela) throw Object.assign(new Error('Parâmetro table é obrigatório.'), { status: 400 })
+  return dadosCatraca(tabela, {
+    dia: validarDiaPainel(req.query.dia),
+    obra: texto(req.query.obra),
+    search: texto(req.query.search),
+    page: Number(req.query.page) || 0,
+    pageSize: Number(req.query.limit) || 50,
+  })
+}))
 
 // Sync endpoint
 app.post('/api/sync-prevision', async (req, res) => {

@@ -2,6 +2,7 @@ import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import pool, { initDb, query } from './db.js'
 import { repoCatraca } from './catraca-db.js'
+import { resumoCatraca, dadosCatraca } from './catraca-painel-db.js'
 import { mapearCatraca, mapearCatracaDia, mapearPassagem, mapearPessoa } from './catraca-map.js'
 
 // Só roda contra um banco descartável: nunca apaga dados de um banco real (mesma guarda do teste do Diário).
@@ -66,4 +67,16 @@ test('passagem com person_id nulo grava', opcoes, async () => {
 
 test('lista vazia não vai ao banco e conta zero', opcoes, async () => {
   assert.equal(await repoCatraca.salvarPassagens([]), 0)
+})
+
+test('resumoCatraca e dadosCatraca leem o dia gravado', opcoes, async () => {
+  const resumo = await resumoCatraca('2026-12-02')
+  assert.equal(resumo.cartoes.length, 1)
+  assert.equal(resumo.cartoes[0].obra, 'Obra')
+  assert.equal(resumo.ultimaCarga.status, 'ok')
+  const pessoas = await dadosCatraca('pessoas', { dia: '2026-12-02' })
+  assert.deepEqual(pessoas.records.map((r) => r.empreiteira), ['Emp'])
+  const passagens = await dadosCatraca('passagens', { dia: '2026-12-02', search: 'fulano' })
+  assert.ok(passagens.total >= 1)
+  await assert.rejects(() => dadosCatraca('xyz', { dia: '2026-12-02' }), (err) => err.status === 400)
 })
