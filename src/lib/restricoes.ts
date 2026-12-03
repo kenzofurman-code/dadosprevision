@@ -10,7 +10,7 @@ export type Prazo =
   | 'apos6'
   | 'semData'
 export const FAIXAS: { id: Prazo; label: string; detalhe: string; tom: string }[] = [
-  { id: 'vencidas', label: 'Prazo vencido', detalhe: 'Cards com prazo vencido', tom: 'danger' },
+  { id: 'vencidas', label: 'Atrasadas', detalhe: 'Cards com prazo vencido', tom: 'danger' },
   ...Array.from({ length: 6 }, (_, i) => ({
     id: `semana${i + 1}` as Prazo,
     label: `Semana ${i + 1}`,
@@ -50,6 +50,21 @@ export function distribuirQuadroRestricoes(cards: RestrictionCard[], referencia:
     vencidas: abertas.filter((c) => c.faixa === 'vencidas'),
     apos6: abertas.filter((c) => c.faixa === 'apos6'),
     semData: abertas.filter((c) => c.faixa === 'semData'),
+  }
+}
+
+export function resumirPostitRestricao(card: RestrictionCard) {
+  const tarefas = card.checklist.filter(
+    (item) => !item.concluido && item.prazo === card.prazoControle && item.prazo !== null,
+  )
+  const responsaveis = [...new Set(tarefas.map((item) => item.responsavel).filter(Boolean))]
+  return {
+    obra: card.projeto,
+    atividade: card.titulo,
+    prazo: card.prazoControle,
+    responsavel:
+      (responsaveis.length ? responsaveis : card.responsaveis).join(', ') || 'Sem responsável',
+    etapa: tarefas.map((item) => item.descricao).join(' / ') || card.etapa,
   }
 }
 

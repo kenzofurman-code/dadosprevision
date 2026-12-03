@@ -6,6 +6,7 @@ import {
   carregarRestricoes,
   semanasRestricoes,
   distribuirQuadroRestricoes,
+  resumirPostitRestricao,
 } from '../src/lib/restricoes.ts'
 
 const row = (values = {}) => ({
@@ -254,6 +255,91 @@ test('quadro distribui cada card uma vez, preservando vencidas, semanas, fora do
   assert.equal(q.semanas[5].cards.length, 1)
   assert.equal(q.apos6.length, 1)
   assert.equal(q.semData.length, 1)
+})
+
+test('post-it contém só os cinco campos e usa prazo, etapa e responsável da tarefa pendente', () => {
+  const [card] = prepararRestricoes(
+    [
+      row({
+        vencimento_em: '2026-12-20',
+        usuarios: [{ nome: 'Responsável do card' }],
+        etapa_nome: 'A fazer',
+        servico_nome: 'Pacote do cronograma',
+        pavimento_nome: 'Torre A',
+        checklist_itens: [
+          {
+            descricao: 'Tarefa concluída',
+            status: true,
+            vencimento_em: '2026-01-01',
+            responsavel_nome: 'Outro',
+          },
+          {
+            descricao: 'Cotação',
+            status: false,
+            vencimento_em: '2026-11-20',
+            responsavel_nome: 'Responsável da cotação',
+          },
+          {
+            descricao: 'Emissão',
+            status: false,
+            vencimento_em: '2026-12-10',
+            responsavel_nome: 'Responsável da emissão',
+          },
+        ],
+      }),
+    ],
+    '2026-12-02',
+  )
+  assert.deepEqual(resumirPostitRestricao(card), {
+    obra: 'Qoya',
+    atividade: 'Liberar projeto',
+    prazo: '2026-11-20',
+    responsavel: 'Responsável da cotação',
+    etapa: 'Cotação',
+  })
+})
+
+test('post-it sem checklist usa o prazo e responsável disponíveis sem adicionar campos', () => {
+  const [card] = prepararRestricoes(
+    [row({ etapa_nome: 'Negociação', usuarios: [{ nome: 'Ana' }] })],
+    '2026-12-02',
+  )
+  assert.deepEqual(resumirPostitRestricao(card), {
+    obra: 'Qoya',
+    atividade: 'Liberar projeto',
+    prazo: '2026-11-04',
+    responsavel: 'Ana',
+    etapa: 'Negociação',
+  })
+})
+
+test('tarefas com o mesmo prazo compartilham um único post-it e seus responsáveis', () => {
+  const [card] = prepararRestricoes(
+    [
+      row({
+        vencimento_em: '2026-12-20',
+        checklist_itens: [
+          {
+            descricao: 'Projeto',
+            status: false,
+            vencimento_em: '2026-12-03',
+            responsavel_nome: 'Ana',
+          },
+          {
+            descricao: 'Cotação',
+            status: false,
+            vencimento_em: '2026-12-03',
+            responsavel_nome: 'Bruno',
+          },
+        ],
+      }),
+    ],
+    '2026-12-02',
+  )
+  const resumo = resumirPostitRestricao(card)
+  assert.equal(resumo.etapa, 'Projeto / Cotação')
+  assert.equal(resumo.responsavel, 'Ana, Bruno')
+  assert.equal(Object.keys(resumo).length, 5)
 })
 
 test('consulta todas as páginas; falha não publica contagem parcial', async (t) => {

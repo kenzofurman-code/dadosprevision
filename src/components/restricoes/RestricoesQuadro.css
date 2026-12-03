@@ -47,7 +47,7 @@
 }
 .rp .rp-board-table th,
 .rp .rp-board-table td {
-  width: 16.6667%;
+  width: 14.2857%;
   border: 0;
   padding: 0;
   vertical-align: top;
@@ -144,29 +144,15 @@
 .rp-postit-owner {
   font-weight: 650;
 }
-.rp-postit-stages {
-  display: grid;
-  gap: 5px;
-}
-.rp-postit-stages b,
-.rp-postit-late {
-  color: #8c2626;
-  font-weight: 650;
-}
 .rp-board-empty {
   padding: 14px 8px;
   font-size: 11px;
   color: #54675d;
   font-weight: 400;
 }
-.rp-board-overdue {
-  margin-top: 30px;
+.rp-week-color-overdue {
   --week-head: #963c36;
   --week-paper: #ffede7;
-}
-.rp .rp-overdue-board-table th,
-.rp .rp-overdue-board-table td {
-  width: 33.3333%;
 }
 .rp-board-mode .rp-stats,
 .rp-board-mode .rp-map,
@@ -249,10 +235,6 @@
     min-height: 0;
     font-size: 11px;
     break-inside: avoid;
-  }
-  .rp .rp-board-overdue {
-    break-before: page;
-    margin-top: 0;
   }
   .rp-board-shell,
   .rp .rp-board-table th,

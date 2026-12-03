@@ -174,7 +174,6 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper, 
   const [selection, setSelection] = useState<Selection>({ obra: '', faixa: 'atrasadas' })
   const [view, setView] = useState<'table' | 'cards' | 'board'>('table')
   const [printLayout, setPrintLayout] = useState<'quadro' | 'listagem'>('quadro')
-  const [incluirVencidas, setIncluirVencidas] = useState(true)
   const [page, setPage] = useState(0)
   const [sort, setSort] = useState<'prazo' | 'projeto' | 'titulo'>('prazo')
   const [desc, setDesc] = useState(false)
@@ -478,14 +477,6 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper, 
             <option value="listagem">Listagem do recorte</option>
           </select>
         </label>
-        <label className="rp-checkbox">
-          <input
-            type="checkbox"
-            checked={incluirVencidas}
-            onChange={(e) => setIncluirVencidas(e.target.checked)}
-          />
-          Incluir vencidas no quadro
-        </label>
         <button
           className="rp-button"
           onClick={() => {
@@ -757,7 +748,6 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper, 
               ]
                 .filter(Boolean)
                 .join(' · ')}
-              incluirVencidas={incluirVencidas}
               onOpen={toggleDetails}
             />
             <p className="rp-sr-only" role="status">

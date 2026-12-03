@@ -1,4 +1,4 @@
-import { distribuirQuadroRestricoes } from '../../lib/restricoes'
+import { distribuirQuadroRestricoes, resumirPostitRestricao } from '../../lib/restricoes'
 import type { RestrictionCard } from '../../lib/restricoes'
 import './RestricoesQuadro.css'
 
@@ -6,35 +6,14 @@ const date = (value: string | null) => (value ? value.split('-').reverse().join(
 type OpenCard = (card: RestrictionCard, trigger: HTMLButtonElement) => void
 
 function Postit({ card, onOpen }: { card: RestrictionCard; onOpen?: OpenCard }) {
-  const etapas = card.checklist.filter((i) => i.atrasado)
-  const etapaPrazo = card.checklist
-    .filter((i) => !i.concluido && i.prazo === card.prazoControle)
-    .map((i) => i.descricao)
-    .join(' / ')
+  const resumo = resumirPostitRestricao(card)
   const content = (
     <>
-      <span className="rp-postit-id">
-        {card.projeto} · #{card.codigo}
-      </span>
-      <strong className="rp-postit-title">{card.titulo}</strong>
-      <span className="rp-postit-deadline">Prazo: {date(card.prazoControle)}</span>
-      {card.prazo !== card.prazoControle && <span>Card: {date(card.prazo)}</span>}
-      <span className="rp-postit-owner">{card.responsaveis.join(', ') || 'Sem responsável'}</span>
-      {(card.servico || card.pavimento) && (
-        <span>{[card.servico, card.pavimento].filter(Boolean).join(' · ')}</span>
-      )}
-      {etapaPrazo && !etapas.length && <span>Etapa do prazo: {etapaPrazo}</span>}
-      {card.prazoCardAtrasado && <span className="rp-postit-late">Prazo do card vencido</span>}
-      {etapas.length > 0 && (
-        <span className="rp-postit-stages">
-          <b>Etapas vencidas</b>
-          {etapas.map((item) => (
-            <span key={item.id}>
-              {item.descricao} · {date(item.prazo)}
-            </span>
-          ))}
-        </span>
-      )}
+      <span className="rp-postit-id">{resumo.obra}</span>
+      <strong className="rp-postit-title">{resumo.atividade}</strong>
+      <span className="rp-postit-deadline">Prazo da tarefa: {date(resumo.prazo)}</span>
+      <span className="rp-postit-owner">{resumo.responsavel}</span>
+      <span className="rp-postit-stage">Etapa do prazo: {resumo.etapa}</span>
     </>
   )
   return onOpen ? (
@@ -59,27 +38,29 @@ interface Props {
   referencia: string
   projeto: string
   filtros: string
-  incluirVencidas: boolean
   onOpen: OpenCard
 }
 
-export function RestricoesQuadro({
-  cards,
-  referencia,
-  projeto,
-  filtros,
-  incluirVencidas,
-  onOpen,
-}: Props) {
+export function RestricoesQuadro({ cards, referencia, projeto, filtros, onOpen }: Props) {
   const quadro = distribuirQuadroRestricoes(cards, referencia)
   const weeklyCount = quadro.semanas.reduce((n, s) => n + s.cards.length, 0)
-  const rows = Math.max(1, ...quadro.semanas.map((s) => s.cards.length))
-  const lateRows = Math.ceil(quadro.vencidas.length / 3)
+  const colunas = [
+    {
+      id: 'vencidas',
+      label: 'Atrasadas',
+      inicio: null,
+      fim: null,
+      cards: quadro.vencidas,
+      cor: 'rp-week-color-overdue',
+    },
+    ...quadro.semanas.map((s, i) => ({ ...s, cor: `rp-week-color-${i + 1}` })),
+  ]
+  const rows = Math.max(1, ...colunas.map((s) => s.cards.length))
   return (
     <div className="rp-board-shell">
       <header className="rp-board-heading">
         <div>
-          <h4>Restrições · próximas seis semanas</h4>
+          <h4>Restrições · atrasadas e próximas seis semanas</h4>
           <p>{projeto}</p>
         </div>
         <div>
@@ -87,7 +68,8 @@ export function RestricoesQuadro({
             {date(quadro.semanas[0].inicio)} a {date(quadro.semanas[5].fim)}
           </strong>
           <span>
-            {weeklyCount} cards nas semanas · referência {date(referencia)}
+            {quadro.vencidas.length} atrasadas · {weeklyCount} cards nas semanas · referência{' '}
+            {date(referencia)}
           </span>
         </div>
       </header>
@@ -98,15 +80,17 @@ export function RestricoesQuadro({
       <div className="rp-board-scroll">
         <table
           className="rp-board-table rp-week-board-table"
-          aria-label="Quadro de restrições nas seis semanas"
+          aria-label="Quadro de restrições atrasadas e nas seis semanas"
         >
           <thead>
             <tr>
-              {quadro.semanas.map((semana, i) => (
-                <th key={semana.id} scope="col" className={`rp-week-color-${i + 1}`}>
+              {colunas.map((semana) => (
+                <th key={semana.id} scope="col" className={semana.cor}>
                   <strong>{semana.label}</strong>
                   <span>
-                    {date(semana.inicio)} a {date(semana.fim)}
+                    {semana.id === 'vencidas'
+                      ? `Antes de ${date(referencia)}`
+                      : `${date(semana.inicio)} a ${date(semana.fim)}`}
                   </span>
                   <small>{semana.cards.length} card(s)</small>
                 </th>
@@ -116,12 +100,16 @@ export function RestricoesQuadro({
           <tbody>
             {Array.from({ length: rows }, (_, row) => (
               <tr key={row}>
-                {quadro.semanas.map((semana, i) => (
-                  <td key={semana.id} className={`rp-week-color-${i + 1}`}>
+                {colunas.map((semana) => (
+                  <td key={semana.id} className={semana.cor}>
                     {semana.cards[row] ? (
                       <Postit card={semana.cards[row]} onOpen={onOpen} />
                     ) : row === 0 ? (
-                      <p className="rp-board-empty">Sem restrições nesta semana</p>
+                      <p className="rp-board-empty">
+                        {semana.id === 'vencidas'
+                          ? 'Sem restrições atrasadas'
+                          : 'Sem restrições nesta semana'}
+                      </p>
                     ) : null}
                   </td>
                 ))}
@@ -134,38 +122,7 @@ export function RestricoesQuadro({
         Fora das seis semanas: <strong>{quadro.apos6.length} após o horizonte</strong> ·{' '}
         <strong>{quadro.semData.length} sem prazo</strong>. Consulte esses cards nos indicadores do
         painel.
-        {!incluirVencidas &&
-          ` ${quadro.vencidas.length} vencida(s) não incluída(s) nesta impressão.`}
       </p>
-      {incluirVencidas && quadro.vencidas.length > 0 && (
-        <section className="rp-board-overdue" aria-label="Restrições vencidas">
-          <table className="rp-board-table rp-overdue-board-table">
-            <thead>
-              <tr>
-                <th colSpan={3}>
-                  <strong>Prazo vencido · {quadro.vencidas.length} cards</strong>
-                  <span>
-                    {projeto} · antes de {date(referencia)}
-                  </span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: lateRows }, (_, row) => (
-                <tr key={row}>
-                  {[0, 1, 2].map((col) => (
-                    <td key={col}>
-                      {quadro.vencidas[row * 3 + col] && (
-                        <Postit card={quadro.vencidas[row * 3 + col]} onOpen={onOpen} />
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
     </div>
   )
 }

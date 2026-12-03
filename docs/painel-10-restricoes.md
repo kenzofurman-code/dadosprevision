@@ -51,20 +51,25 @@ etiquetas e os itens de checklist com seus próprios responsáveis e prazos.
 
 ## Quadro de impressão
 
-“Ver quadro de impressão” apresenta seis colunas de post-its com cabeçalhos
-coloridos, número da semana e datas completas. Os cards mostram projeto, ID,
-descrição, prazo, responsável e a etapa que define o prazo. Cada card aparece uma
+“Ver quadro de impressão” apresenta sete colunas: “Atrasadas” e seis semanas, com
+cabeçalhos coloridos, número da semana e datas completas. Os post-its mostram
+somente obra, atividade, prazo da tarefa, responsável e etapa do prazo. Não exibem
+o ID, o pacote/pavimento do cronograma ou uma segunda data do card. Cada card aparece uma
 única vez, mesmo com vários itens pendentes ou vencidos no checklist.
+
+Quando o prazo vem de um item pendente do checklist, o responsável e a etapa
+impressos são os desse item. Se não houver responsável nele, mantém-se o do card.
+Os detalhes completos e todas as etapas vencidas continuam disponíveis ao clicar.
 
 O modo “Quadro de seis semanas” é o padrão de impressão. Considera os filtros de
 projeto, busca, responsável e etapa; o recorte de prazo da listagem não esconde
-as outras semanas do quadro. As vencidas podem ser incluídas em folhas adicionais,
-com post-its vermelhos e as etapas vencidas identificadas. A impressão informa
+as outras semanas do quadro. As vencidas aparecem sempre na primeira coluna,
+com post-its vermelhos, junto das seis semanas na mesma tabela. A impressão informa
 quantos cards estão sem prazo ou após seis semanas; seus detalhes ficam nos
 indicadores e na listagem. A opção “Listagem do recorte” mantém a exportação tabular
 anterior, incluindo todo o recorte e não apenas a página visível.
 
-O quadro imprime em A4 paisagem com seis colunas iguais. Cabeçalhos se repetem
+O quadro imprime em A4 paisagem com sete colunas iguais. Cabeçalhos se repetem
 nas páginas seguintes, e as linhas de post-its quebram entre cards, sem cortar
 o conteúdo por paginação da tela. A prévia utiliza o mesmo HTML da impressão.
 
