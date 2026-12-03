@@ -34,9 +34,9 @@ export function montarConsultaPassagens({ dia, obra = '', search = '', page = 0,
   }
   const termo = String(search || '').trim().toLowerCase()
   if (termo) {
-    params.push(`%${termo}%`)
-    const n = params.length
-    condicoes.push(`(LOWER(COALESCE(p.pessoa_nome, '')) LIKE $${n} OR LOWER(COALESCE(p.sentido, '')) LIKE $${n} OR LOWER(COALESCE(p.pessoa_tipo, '')) LIKE $${n})`)
+    // Só pelo nome: sentido e tipo aparecem traduzidos na tela (e invertidos em algumas catracas), então não se busca por eles.
+    params.push(`%${termo.replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
+    condicoes.push(`LOWER(COALESCE(p.pessoa_nome, '')) LIKE $${params.length} ESCAPE '\\'`)
   }
   const from = `FROM catraca.passagem p LEFT JOIN catraca.catraca c ON c.device_id = p.device_id WHERE ${condicoes.join(' AND ')}`
   const tamanho = limitar(pageSize)

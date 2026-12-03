@@ -53,3 +53,10 @@ test('paginarEmMemoria busca sem acento e sem caixa nos campos e pagina', () => 
   assert.equal(p2.hasMore, false)
   assert.equal(paginarEmMemoria(linhas, { campos: ['nome'] }).total, 3)
 })
+
+test('busca de passagens é só pelo nome e escapa curingas', () => {
+  const { contagem } = montarConsultaPassagens({ dia: '2026-12-01', search: '50%_x' })
+  assert.equal(contagem.params.at(-1), '%50\\%\\_x%')
+  assert.match(contagem.sql, /LOWER\(COALESCE\(p\.pessoa_nome, ''\)\) LIKE \$3 ESCAPE '\\'/)
+  assert.doesNotMatch(contagem.sql, /p\.sentido|p\.pessoa_tipo/)
+})

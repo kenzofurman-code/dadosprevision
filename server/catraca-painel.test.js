@@ -166,3 +166,22 @@ test('montarPainel aplica a inversão da catraca antes de calcular as horas', ()
   assert.equal(r.pessoas[0].minutos, 540)
   assert.equal(r.cartoes[0].colaboradores, 1)
 })
+
+test('média ignora quem só tem trecho aberto de 0 min', () => {
+  const HOJE_DIA = HOJE
+  const iso2 = (hhmm) => iso(hhmm, HOJE_DIA)
+  const r = montarPainel({ dia: HOJE_DIA, hoje: HOJE_DIA, ultimaColeta: null, catracas: [catraca('d1', 'Obra A')], pessoas: [],
+    passagens: [
+      { id: 'x1', device_id: 'd1', person_id: 'a', pessoa_nome: 'A', pessoa_tipo: 'EMPLOYEE', sentido: 'entrada', ocorrida_em: iso2('7:00') },
+      { id: 'x2', device_id: 'd1', person_id: 'a', pessoa_nome: 'A', pessoa_tipo: 'EMPLOYEE', sentido: 'saida', ocorrida_em: iso2('9:00') },
+      { id: 'x3', device_id: 'd1', person_id: 'b', pessoa_nome: 'B', pessoa_tipo: 'EMPLOYEE', sentido: 'entrada', ocorrida_em: iso2('8:00') },
+    ] })
+  assert.equal(r.cartoes[0].media_minutos, 120)
+  assert.equal(r.cartoes[0].colaboradores, 2)
+})
+
+test('colaborador sem person_id não vira pessoa nem conta como entrada', () => {
+  const r = rodar({ passagens: [pass(null, 'entrada', '7:00'), pass(null, 'entrada', '8:00'), pass('a', 'entrada', '7:00'), pass('a', 'saida', '9:00')] })
+  assert.equal(r.cartoes[0].colaboradores, 1)
+  assert.deepEqual(r.pessoas.map((x) => x.person_id), ['a'])
+})

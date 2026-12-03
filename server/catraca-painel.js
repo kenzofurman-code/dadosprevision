@@ -35,7 +35,7 @@ const comparar = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'pt-BR
 function distintosComEntrada(passagens, tipo) {
   const porCatraca = new Map()
   for (const p of passagens) {
-    if (p.pessoa_tipo !== tipo || p.sentido !== 'entrada') continue
+    if (p.pessoa_tipo !== tipo || p.sentido !== 'entrada' || p.person_id == null) continue
     if (!porCatraca.has(p.device_id)) porCatraca.set(p.device_id, new Set())
     porCatraca.get(p.device_id).add(p.person_id)
   }

@@ -119,3 +119,17 @@ test('diaFechado', () => {
   assert.equal(diaFechado(hoje, { hoje, ultimaColeta: null }), false)
   assert.equal(diaFechado(hoje, { hoje, ultimaColeta: iso('17:30', '2026-12-01') }), false)
 })
+
+test('trecho aberto que vale 0 min não conta como par', () => {
+  assert.equal(uma([p('entrada', '7:00')], { dia: DIA, fechado: false, ultimaColeta: null }).pares, 0)
+  assert.equal(uma([p('entrada', '16:00')]).pares, 0)
+  assert.equal(uma([p('entrada', '7:00')], { dia: DIA, fechado: false, ultimaColeta: iso('9:30') }).pares, 1)
+})
+
+test('passagens sem person_id ficam fora do cálculo', () => {
+  const r = calcularJornadas([
+    { device_id: 'd1', person_id: null, sentido: 'entrada', ocorrida_em: iso('7:00') },
+    { device_id: 'd1', person_id: null, sentido: 'saida', ocorrida_em: iso('9:00') },
+  ], FECHADO)
+  assert.deepEqual(r, [])
+})

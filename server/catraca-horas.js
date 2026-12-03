@@ -71,8 +71,9 @@ function jornadaDaPessoa(eventos, { dia, fechado, ultimaColeta }) {
       fim = coleta != null && coleta > aberta ? coleta : aberta
       j.em_andamento = true
     }
-    total += minutosDoPar(dia, aberta, fim)
-    j.pares++
+    const minutos = minutosDoPar(dia, aberta, fim)
+    total += minutos
+    if (minutos > 0) j.pares++ // trecho aberto de 0 min não é par (não entra na média)
   }
   j.minutos = Math.round(total)
   return j
@@ -81,6 +82,7 @@ function jornadaDaPessoa(eventos, { dia, fechado, ultimaColeta }) {
 export function calcularJornadas(passagens, { dia, fechado, ultimaColeta = null }) {
   const grupos = new Map()
   for (const p of passagens) {
+    if (p.person_id == null) continue // sem identificação não dá para formar jornada
     const chave = `${p.device_id}\u0000${p.person_id}`
     if (!grupos.has(chave)) grupos.set(chave, { device_id: p.device_id, person_id: p.person_id, eventos: [] })
     grupos.get(chave).eventos.push(p)
