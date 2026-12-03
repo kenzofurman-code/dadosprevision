@@ -6,8 +6,12 @@ aos cards.
 
 ## Decisão visual
 
-Uma matriz de calor cruza projetos com sete faixas de vencimento: atraso acima de
-30 dias, de 8 a 30, de 1 a 7, hoje, próximos 7 dias, depois de 7 dias e sem prazo.
+Uma matriz de calor cruza projetos com sete colunas: prazo vencido e seis semanas
+futuras de sete dias cada, a partir da data de referência (hoje por padrão).
+Semana 1 inclui a referência e os seis dias seguintes; semana 6 termina no dia 41.
+O dia 42 em diante fica em “Após seis semanas”. Sem prazo e após o horizonte têm
+indicadores clicáveis próprios e atalhos em cada projeto, fora das sete colunas.
+O total “No quadro” soma vencidas e as seis semanas, sem incluir esses dois grupos.
 Projetos com mais cards atrasados vêm primeiro. Cor identifica a faixa e intensidade
 compara quantidade. Cada célula abre os cards correspondentes; o nome do projeto
 abre todas as suas restrições abertas. Números, rótulos e foco por teclado complementam
@@ -42,8 +46,27 @@ etiquetas e os itens de checklist com seus próprios responsáveis e prazos.
 - Todas as páginas de `/api/data?type=restrictions` são lidas antes de divulgar
   totais. Erro em qualquer página impede contagens parciais.
 - A consulta não grava alterações nem dispara sincronização ou acesso ao ERP.
-- CSV e impressão exportam todo o recorte, independentemente da paginação da tela,
+- CSV e o modo “Listagem do recorte” exportam todo o recorte, independentemente da paginação da tela,
   com o prazo original do card, o prazo de controle e as etapas atrasadas.
+
+## Quadro de impressão
+
+“Ver quadro de impressão” apresenta seis colunas de post-its com cabeçalhos
+coloridos, número da semana e datas completas. Os cards mostram projeto, ID,
+descrição, prazo, responsável e a etapa que define o prazo. Cada card aparece uma
+única vez, mesmo com vários itens pendentes ou vencidos no checklist.
+
+O modo “Quadro de seis semanas” é o padrão de impressão. Considera os filtros de
+projeto, busca, responsável e etapa; o recorte de prazo da listagem não esconde
+as outras semanas do quadro. As vencidas podem ser incluídas em folhas adicionais,
+com post-its vermelhos e as etapas vencidas identificadas. A impressão informa
+quantos cards estão sem prazo ou após seis semanas; seus detalhes ficam nos
+indicadores e na listagem. A opção “Listagem do recorte” mantém a exportação tabular
+anterior, incluindo todo o recorte e não apenas a página visível.
+
+O quadro imprime em A4 paisagem com seis colunas iguais. Cabeçalhos se repetem
+nas páginas seguintes, e as linhas de post-its quebram entre cards, sem cortar
+o conteúdo por paginação da tela. A prévia utiliza o mesmo HTML da impressão.
 
 ## Referências pesquisadas
 
@@ -75,3 +98,9 @@ produção, com referência em 19/11/2026: o QOYA passou de 18 para 20 cards com
 um card com seis etapas vencidas conta uma vez e exibe as seis etapas com suas
 datas. Os projetos ativos somaram 115 cards com algum prazo vencido, mantendo os
 mesmos 458 cards abertos. Os oito testes cobrem também os novos critérios.
+
+Em 02/12/2026, dez testes verificaram também todos os limites semanais, virada do
+ano e ano bissexto, e a distribuição exclusiva de cards no quadro. O teste em
+navegador isolado com 40 cards nas semanas, um vencido e dois fora do quadro
+verificou filtros, detalhes, impressão em quatro páginas, colunas iguais e
+alternância para listagem. As quatro folhas foram renderizadas e revisadas.

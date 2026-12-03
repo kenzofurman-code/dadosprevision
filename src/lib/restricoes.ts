@@ -1,19 +1,57 @@
 export type RestrictionRecord = Record<string, unknown>
-export type Prazo = 'mais30' | 'de8a30' | 'de1a7' | 'hoje' | 'proximos7' | 'futuro' | 'semData'
+export type Prazo =
+  | 'vencidas'
+  | 'semana1'
+  | 'semana2'
+  | 'semana3'
+  | 'semana4'
+  | 'semana5'
+  | 'semana6'
+  | 'apos6'
+  | 'semData'
 export const FAIXAS: { id: Prazo; label: string; detalhe: string; tom: string }[] = [
-  { id: 'mais30', label: '> 30 dias', detalhe: 'Atrasadas há mais de 30 dias', tom: 'danger' },
-  { id: 'de8a30', label: '8–30 dias', detalhe: 'Atrasadas entre 8 e 30 dias', tom: 'danger' },
-  { id: 'de1a7', label: '1–7 dias', detalhe: 'Atrasadas entre 1 e 7 dias', tom: 'danger' },
-  { id: 'hoje', label: 'Hoje', detalhe: 'Vencem hoje', tom: 'warning' },
-  {
-    id: 'proximos7',
-    label: 'Em até 7 dias',
-    detalhe: 'Vencem nos próximos 7 dias',
-    tom: 'warning',
-  },
-  { id: 'futuro', label: 'Após 7 dias', detalhe: 'Vencem após os próximos 7 dias', tom: 'info' },
+  { id: 'vencidas', label: 'Prazo vencido', detalhe: 'Cards com prazo vencido', tom: 'danger' },
+  ...Array.from({ length: 6 }, (_, i) => ({
+    id: `semana${i + 1}` as Prazo,
+    label: `Semana ${i + 1}`,
+    detalhe: `Cards da semana ${i + 1}`,
+    tom: i === 0 ? 'warning' : 'info',
+  })),
+  { id: 'apos6', label: 'Após seis semanas', detalhe: 'Após seis semanas', tom: 'info' },
   { id: 'semData', label: 'Sem prazo', detalhe: 'Sem data de vencimento válida', tom: 'neutral' },
 ]
+export const FAIXAS_MAPA = FAIXAS.filter((f) => f.id !== 'apos6' && f.id !== 'semData')
+
+export function faixaRestricao(dias: number | null): Prazo {
+  if (dias === null) return 'semData'
+  if (dias < 0) return 'vencidas'
+  if (dias >= 42) return 'apos6'
+  return `semana${Math.floor(dias / 7) + 1}` as Prazo
+}
+
+export function semanasRestricoes(referencia: string) {
+  if (!dataRestricao(referencia)) throw new Error('Data de referência inválida.')
+  const inicio = Date.parse(`${referencia}T00:00:00Z`)
+  return Array.from({ length: 6 }, (_, i) => ({
+    id: `semana${i + 1}` as Prazo,
+    label: `Semana ${i + 1}`,
+    inicio: new Date(inicio + i * 7 * 86_400_000).toISOString().slice(0, 10),
+    fim: new Date(inicio + (i * 7 + 6) * 86_400_000).toISOString().slice(0, 10),
+  }))
+}
+
+export function distribuirQuadroRestricoes(cards: RestrictionCard[], referencia: string) {
+  const abertas = [...new Map(cards.filter((c) => !c.concluida).map((c) => [c.id, c])).values()]
+  return {
+    semanas: semanasRestricoes(referencia).map((semana) => ({
+      ...semana,
+      cards: abertas.filter((c) => c.faixa === semana.id),
+    })),
+    vencidas: abertas.filter((c) => c.faixa === 'vencidas'),
+    apos6: abertas.filter((c) => c.faixa === 'apos6'),
+    semData: abertas.filter((c) => c.faixa === 'semData'),
+  }
+}
 
 export interface ChecklistRestriction {
   id: string
@@ -138,20 +176,7 @@ export function prepararRestricoes(
       : checklist.filter((i) => !i.concluido && i.prazo).map((i) => i.prazo!)
     const prazoControle = [...(prazo ? [prazo] : []), ...prazosPendentes].sort()[0] || null
     const dias = prazoControle ? diasEntre(prazoControle, referencia) : null
-    const faixa: Prazo =
-      dias === null
-        ? 'semData'
-        : dias < -30
-          ? 'mais30'
-          : dias < -7
-            ? 'de8a30'
-            : dias < 0
-              ? 'de1a7'
-              : dias === 0
-                ? 'hoje'
-                : dias <= 7
-                  ? 'proximos7'
-                  : 'futuro'
+    const faixa = faixaRestricao(dias)
     unique.set(id, {
       id,
       codigo,

@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dataRestricao, prepararRestricoes, carregarRestricoes } from '../src/lib/restricoes.ts'
+import {
+  dataRestricao,
+  prepararRestricoes,
+  carregarRestricoes,
+  semanasRestricoes,
+  distribuirQuadroRestricoes,
+} from '../src/lib/restricoes.ts'
 
 const row = (values = {}) => ({
   projeto_id: 'p1',
@@ -11,7 +17,7 @@ const row = (values = {}) => ({
   ...values,
 })
 
-test('faixas de prazo usam dias civis, com hoje separado do atraso', () => {
+test('seis semanas usam intervalos exclusivos de sete dias, com vencidas e fora do horizonte separados', () => {
   const dates = [
     '2026-10-04',
     '2026-10-06',
@@ -29,14 +35,14 @@ test('faixas de prazo usam dias civis, com hoje separado do atraso', () => {
     '2026-11-05',
   )
   const expected = [
-    'mais30',
-    'de8a30',
-    'de8a30',
-    'de1a7',
-    'de1a7',
-    'hoje',
-    'proximos7',
-    'futuro',
+    'vencidas',
+    'vencidas',
+    'vencidas',
+    'vencidas',
+    'vencidas',
+    'semana1',
+    'semana2',
+    'semana2',
     'semData',
     'semData',
   ]
@@ -97,7 +103,7 @@ test('card sem data preserva o prazo original e usa o checklist pendente para o 
   assert.equal(card.prazo, null)
   assert.equal(card.prazoControle, '2026-11-01')
   assert.equal(card.dias, -4)
-  assert.equal(card.faixa, 'de1a7')
+  assert.equal(card.faixa, 'vencidas')
   assert.equal(card.checklistAtrasados, 1)
 })
 
@@ -132,7 +138,7 @@ test('várias etapas vencidas geram um único card atrasado mesmo com prazo da m
   assert.equal(cards[0].prazoControle, '2026-10-02')
   assert.equal(cards[0].prazoCardAtrasado, false)
   assert.equal(cards[0].dias, -48)
-  assert.equal(cards[0].faixa, 'mais30')
+  assert.equal(cards[0].faixa, 'vencidas')
   assert.deepEqual(
     cards[0].checklist.map((i) => i.dias),
     [-48, -9, -3],
@@ -156,7 +162,7 @@ test('mãe e checklist atrasados contam uma vez; itens concluídos não definem 
   assert.equal(card.checklistAtrasados, 1)
   assert.equal(card.prazoControle, '2026-11-10')
   assert.equal(card.dias, -9)
-  assert.equal(card.faixa, 'de8a30')
+  assert.equal(card.faixa, 'vencidas')
 })
 
 test('checklist pendente antecipa o próximo alerta; sem nenhum prazo permanece sem data', () => {
@@ -173,13 +179,81 @@ test('checklist pendente antecipa o próximo alerta; sem nenhum prazo permanece 
     '2026-11-19',
   )
   assert.equal(card.prazoControle, '2026-11-22')
-  assert.equal(card.faixa, 'proximos7')
+  assert.equal(card.faixa, 'semana1')
   const [undated] = prepararRestricoes(
     [row({ vencimento_em: null, checklist_itens: [{ status: false, vencimento_em: null }] })],
     '2026-11-19',
   )
   assert.equal(undated.prazoControle, null)
   assert.equal(undated.faixa, 'semData')
+})
+
+test('limites das seis semanas e virada do ano não repetem nem omitem datas', () => {
+  const ref = '2026-12-02'
+  const weeks = semanasRestricoes(ref)
+  assert.equal(weeks.length, 6)
+  assert.equal(weeks[0].inicio, '2026-12-02')
+  assert.equal(weeks[0].fim, '2026-12-08')
+  assert.equal(weeks[5].inicio, '2027-01-06')
+  assert.equal(weeks[5].fim, '2027-01-12')
+  const offsets = [-1, 0, 6, 7, 13, 14, 20, 21, 27, 28, 34, 35, 41, 42]
+  const dates = offsets.map((n) =>
+    new Date(Date.parse(ref + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10),
+  )
+  const cards = prepararRestricoes(
+    dates.map((d, i) => row({ id_prevision: String(i), vencimento_em: d })),
+    ref,
+  )
+  const expected = [
+    'vencidas',
+    'semana1',
+    'semana1',
+    'semana2',
+    'semana2',
+    'semana3',
+    'semana3',
+    'semana4',
+    'semana4',
+    'semana5',
+    'semana5',
+    'semana6',
+    'semana6',
+    'apos6',
+  ]
+  offsets.forEach((_, i) =>
+    assert.equal(cards.find((c) => c.codigo === String(i)).faixa, expected[i]),
+  )
+  assert.equal(semanasRestricoes('2024-02-27')[0].fim, '2024-03-04')
+})
+
+test('quadro distribui cada card uma vez, preservando vencidas, semanas, fora do horizonte e sem prazo', () => {
+  const cards = prepararRestricoes(
+    [
+      row({
+        id_prevision: '1',
+        vencimento_em: '2026-12-01',
+        checklist_itens: [
+          { status: false, vencimento_em: '2026-11-01' },
+          { status: false, vencimento_em: '2026-11-02' },
+        ],
+      }),
+      row({ id_prevision: '2', vencimento_em: '2026-12-02' }),
+      row({ id_prevision: '3', vencimento_em: '2027-01-12' }),
+      row({ id_prevision: '4', vencimento_em: '2027-01-13' }),
+      row({ id_prevision: '5', vencimento_em: null }),
+      row({ id_prevision: '6', concluido_em: '2026-12-01' }),
+    ],
+    '2026-12-02',
+  )
+  const q = distribuirQuadroRestricoes([...cards, cards[0]], '2026-12-02')
+  const all = [...q.vencidas, ...q.semanas.flatMap((s) => s.cards), ...q.apos6, ...q.semData]
+  assert.equal(all.length, 5)
+  assert.equal(new Set(all.map((c) => c.id)).size, 5)
+  assert.equal(q.vencidas.length, 1)
+  assert.equal(q.semanas[0].cards.length, 1)
+  assert.equal(q.semanas[5].cards.length, 1)
+  assert.equal(q.apos6.length, 1)
+  assert.equal(q.semData.length, 1)
 })
 
 test('consulta todas as páginas; falha não publica contagem parcial', async (t) => {

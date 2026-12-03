@@ -3287,6 +3287,7 @@ function App() {
             const weekWidth = fallbackWidths.slice(1).reduce((total, width) => total + width, 0) / (fallbackWidths.length - 1)
             fallbackWidths.fill(weekWidth, 1)
           }
+          if (table.classList.contains('rp-board-table')) fallbackWidths.fill(1)
 
           return {
             table,
@@ -4229,6 +4230,7 @@ function App() {
                   allowedProjectIds={Array.from(effectiveActiveProjectIds)}
                   search={search}
                   paper={a4LayoutMode}
+                  onPrint={handlePrint}
                 />
               )}
 

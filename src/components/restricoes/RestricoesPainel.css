@@ -283,6 +283,42 @@
   color: var(--danger);
   background: var(--danger-soft);
 }
+.rp .rp-matrix thead th[class*='rp-week-color-'] {
+  background: var(--week-head);
+  color: #fff;
+  padding: 10px 5px;
+}
+.rp-matrix thead small {
+  display: block;
+  margin-top: 6px;
+  font-size: 9px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.rp-heat[class*='rp-week-color-'] {
+  --rp-color: var(--week-head);
+  --rp-soft: var(--week-paper);
+}
+.rp-project-extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 6px 8px;
+}
+.rp .rp-project-extras button {
+  min-height: 24px;
+  padding: 2px 4px;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--ink-2);
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 500;
+}
+.rp .rp-project-extras button:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 .rp .rp-matrix tbody th {
   text-align: left;
   border-bottom: 1px solid var(--border);

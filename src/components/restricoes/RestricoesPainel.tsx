@@ -9,10 +9,12 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleAlert,
+  Columns3,
   Clock3,
   Download,
   LayoutGrid,
   List,
+  Printer,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
@@ -21,17 +23,21 @@ import {
 } from 'lucide-react'
 import {
   FAIXAS,
+  FAIXAS_MAPA,
   carregarRestricoes,
   dataRestricao,
   formatarPrazo,
   hojeRestricoes,
   prepararRestricoes,
+  semanasRestricoes,
 } from '../../lib/restricoes'
 import type { CSSProperties } from 'react'
 import type { Prazo, RestrictionCard, RestrictionRecord } from '../../lib/restricoes'
+import { RestricoesQuadro } from './RestricoesQuadro'
 import './RestricoesPainel.css'
 
-type Recorte = Prazo | 'todas' | 'atrasadas' | 'semResponsavel' | 'concluidas' | 'semana'
+type Recorte =
+  Prazo | 'todas' | 'atrasadas' | 'semResponsavel' | 'concluidas' | 'seisSemanas' | 'quadro'
 type Selection = { obra: string; faixa: Recorte }
 const date = (value: string | null) =>
   value ? value.split('-').reverse().join('/') : 'Não informado'
@@ -57,7 +63,8 @@ const cutLabel = (cut: Recorte) =>
     atrasadas: 'Atrasadas',
     semResponsavel: 'Sem responsável',
     concluidas: 'Concluídas',
-    semana: 'Vencem de hoje a 7 dias',
+    seisSemanas: 'Próximas seis semanas',
+    quadro: 'Vencidas e próximas seis semanas',
   })[cut as string] ||
   FAIXAS.find((f) => f.id === cut)?.detalhe ||
   ''
@@ -68,7 +75,8 @@ function matches(c: RestrictionCard, cut: Recorte) {
   if (cut === 'todas') return true
   if (cut === 'atrasadas') return isLate(c)
   if (cut === 'semResponsavel') return c.responsaveis.length === 0
-  if (cut === 'semana') return c.dias !== null && c.dias >= 0 && c.dias <= 7
+  if (cut === 'seisSemanas') return c.dias !== null && c.dias >= 0 && c.dias < 42
+  if (cut === 'quadro') return c.dias !== null && c.dias < 42
   return c.faixa === cut
 }
 
@@ -150,9 +158,10 @@ interface Props {
   allowedProjectIds: string[]
   search: string
   paper: boolean
+  onPrint?: () => void
 }
 
-export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }: Props) {
+export function RestricoesPainel({ projectId, allowedProjectIds, search, paper, onPrint }: Props) {
   const [records, setRecords] = useState<RestrictionRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -163,7 +172,9 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
   const [responsavel, setResponsavel] = useState('')
   const [checklistOnly, setChecklistOnly] = useState(false)
   const [selection, setSelection] = useState<Selection>({ obra: '', faixa: 'atrasadas' })
-  const [view, setView] = useState<'table' | 'cards'>('table')
+  const [view, setView] = useState<'table' | 'cards' | 'board'>('table')
+  const [printLayout, setPrintLayout] = useState<'quadro' | 'listagem'>('quadro')
+  const [incluirVencidas, setIncluirVencidas] = useState(true)
   const [page, setPage] = useState(0)
   const [sort, setSort] = useState<'prazo' | 'projeto' | 'titulo'>('prazo')
   const [desc, setDesc] = useState(false)
@@ -193,6 +204,7 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
   }, [reload])
 
   const cards = useMemo(() => prepararRestricoes(records, referencia), [records, referencia])
+  const semanas = useMemo(() => semanasRestricoes(referencia), [referencia])
   const projectCards = useMemo(
     () =>
       cards.filter((c) =>
@@ -244,6 +256,10 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
     )
   }, [projectCards, search, etapa, responsavel, checklistOnly])
   const open = useMemo(() => base.filter((c) => !c.concluida), [base])
+  const boardCards = useMemo(
+    () => open.filter((c) => !selection.obra || c.projetoId === selection.obra),
+    [open, selection.obra],
+  )
   const matrix = useMemo(() => {
     const projects = new Map<
       string,
@@ -268,7 +284,7 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
         b.atrasadas - a.atrasadas || b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'),
     )
   }, [open])
-  const maxCell = Math.max(1, ...matrix.flatMap((p) => Object.values(p.cells)))
+  const maxCell = Math.max(1, ...matrix.flatMap((p) => FAIXAS_MAPA.map((f) => p.cells[f.id])))
   const filtered = useMemo(
     () =>
       base
@@ -289,7 +305,7 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
   const lastPage = Math.max(0, Math.ceil(filtered.length / pageSize) - 1)
   const currentPage = Math.min(page, lastPage)
   const visible = filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
-  const detail = filtered.find((c) => c.id === detailId)
+  const detail = base.find((c) => c.id === detailId)
   useEffect(() => {
     if (detail) detailRef.current?.focus()
   }, [detail])
@@ -356,10 +372,10 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
       tom: 'danger',
     },
     {
-      cut: 'semana',
-      label: 'Vencem em até 7 dias',
-      count: open.filter((c) => c.dias !== null && c.dias >= 0 && c.dias <= 7).length,
-      note: 'Inclui os vencimentos de hoje',
+      cut: 'seisSemanas',
+      label: 'Próximas seis semanas',
+      count: open.filter((c) => c.dias !== null && c.dias >= 0 && c.dias < 42).length,
+      note: 'Seis períodos de sete dias, a partir da referência',
       icon: CalendarDays,
       tom: 'warning',
     },
@@ -372,17 +388,20 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
       tom: 'neutral',
     },
     {
-      cut: 'semResponsavel',
-      label: 'Sem responsável',
-      count: open.filter((c) => !c.responsaveis.length).length,
-      note: 'Sem responsável no card',
+      cut: 'apos6',
+      label: 'Após seis semanas',
+      count: open.filter((c) => c.faixa === 'apos6').length,
+      note: 'Cards fora do horizonte do quadro',
       icon: Users,
       tom: 'neutral',
     },
   ]
 
   return (
-    <div className={`rp gestao-print-source ${paper ? 'rp-paper' : ''}`}>
+    <div
+      className={`rp gestao-print-source ${paper ? 'rp-paper' : ''} ${view === 'board' ? 'rp-board-mode' : ''}`}
+      data-print-layout={printLayout}
+    >
       <header className="rp-heading">
         <div>
           <h3>
@@ -448,6 +467,43 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
         <button className="rp-button" disabled={loading} onClick={() => setReload((v) => v + 1)}>
           <RefreshCw size={14} className={loading ? 'spin' : ''} /> Recarregar
         </button>
+        <label>
+          <span>Modo de impressão</span>
+          <select
+            aria-label="Modo de impressão"
+            value={printLayout}
+            onChange={(e) => setPrintLayout(e.target.value as 'quadro' | 'listagem')}
+          >
+            <option value="quadro">Quadro de seis semanas</option>
+            <option value="listagem">Listagem do recorte</option>
+          </select>
+        </label>
+        <label className="rp-checkbox">
+          <input
+            type="checkbox"
+            checked={incluirVencidas}
+            onChange={(e) => setIncluirVencidas(e.target.checked)}
+          />
+          Incluir vencidas no quadro
+        </label>
+        <button
+          className="rp-button"
+          onClick={() => {
+            setView(view === 'board' ? 'table' : 'board')
+            setPrintLayout('quadro')
+          }}
+        >
+          <Columns3 size={15} />
+          {view === 'board' ? 'Voltar à tabela' : 'Ver quadro de impressão'}
+        </button>
+        <button
+          className="rp-button"
+          disabled={loading || !!error}
+          onClick={onPrint || (() => window.print())}
+        >
+          <Printer size={15} />
+          {printLayout === 'quadro' ? 'Imprimir quadro' : 'Imprimir listagem'}
+        </button>
       </div>
       {loading ? (
         <div className="rp-state" role="status">
@@ -504,28 +560,28 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
                   </caption>
                   <thead>
                     <tr>
-                      <th rowSpan={2} scope="col">
-                        Projeto
-                      </th>
-                      <th colSpan={3} scope="colgroup" className="rp-overdue-header">
-                        Prazo vencido · dias de atraso
-                      </th>
-                      <th colSpan={3} scope="colgroup">
-                        A vencer
-                      </th>
-                      <th rowSpan={2} scope="col">
-                        Sem prazo
-                      </th>
-                      <th rowSpan={2} scope="col">
-                        Abertas
-                      </th>
-                    </tr>
-                    <tr>
-                      {FAIXAS.filter((f) => f.id !== 'semData').map((f) => (
-                        <th key={f.id} scope="col">
-                          {f.label}
-                        </th>
-                      ))}
+                      <th scope="col">Projeto</th>
+                      {FAIXAS_MAPA.map((f) => {
+                        const semana = semanas.find((s) => s.id === f.id)
+                        return (
+                          <th
+                            key={f.id}
+                            scope="col"
+                            className={
+                              semana ? `rp-week-color-${f.id.slice(-1)}` : 'rp-overdue-header'
+                            }
+                          >
+                            {f.label}
+                            {semana && (
+                              <small>
+                                {date(semana.inicio)}
+                                <br />a {date(semana.fim)}
+                              </small>
+                            )}
+                          </th>
+                        )
+                      })}
+                      <th scope="col">No quadro</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -539,8 +595,22 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
                             {p.nome}
                             <span>{p.atrasadas} atrasadas</span>
                           </button>
+                          <div className="rp-project-extras">
+                            <button
+                              disabled={!p.cells.apos6}
+                              onClick={() => select(p.id, 'apos6', true)}
+                            >
+                              Após 6 sem.: {p.cells.apos6}
+                            </button>
+                            <button
+                              disabled={!p.cells.semData}
+                              onClick={() => select(p.id, 'semData', true)}
+                            >
+                              Sem prazo: {p.cells.semData}
+                            </button>
+                          </div>
                         </th>
-                        {FAIXAS.map((f) => {
+                        {FAIXAS_MAPA.map((f) => {
                           const count = p.cells[f.id]
                           return (
                             <td key={f.id}>
@@ -548,7 +618,7 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
                                 disabled={!count}
                                 aria-label={`${p.nome}: ${count} restrições. ${f.detalhe}`}
                                 aria-pressed={selection.obra === p.id && selection.faixa === f.id}
-                                className={`rp-heat rp-${f.tom} ${count ? 'has-value' : ''} ${selection.obra === p.id && selection.faixa === f.id ? 'is-selected' : ''}`}
+                                className={`rp-heat rp-${f.tom} ${f.id.startsWith('semana') ? `rp-week-color-${f.id.slice(-1)}` : ''} ${count ? 'has-value' : ''} ${selection.obra === p.id && selection.faixa === f.id ? 'is-selected' : ''}`}
                                 style={
                                   {
                                     '--rp-intensity': count ? 0.12 + (0.55 * count) / maxCell : 0,
@@ -564,10 +634,10 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
                         <td>
                           <button
                             className="rp-total"
-                            onClick={() => select(p.id, 'todas', true)}
-                            aria-label={`Ver ${p.total} cards abertos de ${p.nome}`}
+                            onClick={() => select(p.id, 'quadro', true)}
+                            aria-label={`Ver cards de ${p.nome} vencidos e nas seis semanas`}
                           >
-                            {p.total}
+                            {p.total - p.cells.apos6 - p.cells.semData}
                             <ArrowUpRight size={12} />
                           </button>
                         </td>
@@ -587,8 +657,14 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
               <small>A intensidade compara as quantidades; a cor indica a faixa de prazo.</small>
             </div>
           </section>
-          <section ref={resultsRef} className="rp-results" aria-labelledby="rp-results-title">
-            <div className="rp-section-heading">
+          <section
+            ref={resultsRef}
+            className="rp-results"
+            aria-label={
+              view === 'board' ? 'Quadro de impressão das seis semanas' : 'Lista de restrições'
+            }
+          >
+            <div className="rp-section-heading rp-list-heading">
               <div>
                 <h4 id="rp-results-title">
                   {cutLabel(selection.faixa)} <span className="rp-count">{filtered.length}</span>
@@ -615,7 +691,8 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
                 >
                   <option value="atrasadas">Atrasadas</option>
                   <option value="todas">Todas as abertas</option>
-                  <option value="semana">Vencem de hoje a 7 dias</option>
+                  <option value="seisSemanas">Próximas seis semanas</option>
+                  <option value="quadro">Vencidas e próximas seis semanas</option>
                   {FAIXAS.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.detalhe}
@@ -662,8 +739,31 @@ export function RestricoesPainel({ projectId, allowedProjectIds, search, paper }
                 </button>
               </div>
             </div>
+            <RestricoesQuadro
+              cards={boardCards}
+              referencia={referencia}
+              projeto={
+                selection.obra
+                  ? boardCards[0]?.projeto || 'Projeto selecionado'
+                  : projectId
+                    ? projectCards[0]?.projeto || 'Projeto selecionado'
+                    : 'Todos os projetos ativos'
+              }
+              filtros={[
+                etapa,
+                responsavel,
+                search && `Busca: ${search}`,
+                checklistOnly && 'Com checklist atrasado',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              incluirVencidas={incluirVencidas}
+              onOpen={toggleDetails}
+            />
             <p className="rp-sr-only" role="status">
-              {filtered.length} restrições no recorte. Página {currentPage + 1} de {lastPage + 1}.
+              {view === 'board'
+                ? `Quadro de seis semanas com ${boardCards.filter((c) => c.dias !== null && c.dias >= 0 && c.dias < 42).length} cards nas semanas.`
+                : `${filtered.length} restrições no recorte. Página ${currentPage + 1} de ${lastPage + 1}.`}
             </p>
             <div className="rp-screen-results">
               {filtered.length === 0 ? (
