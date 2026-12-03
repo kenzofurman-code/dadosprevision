@@ -18,14 +18,20 @@ type Pct = { solicitado: number | null; pedido: number | null; contrato: number 
 export type Fase = 'SOLICITACAO' | 'MAPA' | 'PEDIDO_CONTRATO'
 export type EstadoFlag = 'FEITO' | 'ATRASADO' | 'ATENCAO' | 'NO_PRAZO' | 'SEM_DATA'
 export interface Flag { fase: Fase; limite: string | null; dias: number | null; estado: EstadoFlag }
+export interface EtapaCalendario {
+  codigo: string; nome: string | null; projetado: number | null; comprometido: number
+  tarefas: { id: string; nome: string; pavimento: string | null }[]
+}
 export interface LinhaMacro {
   id: number; tipo: Tipo; item: string; insumos: string | null; lead_time: number; etapas: number
+  pacote_servicos?: string | null; etapas_detalhe?: EtapaCalendario[]
   projetado: number; solicitado: number; solicitado_efetivo: number; cotado: number; em_pedido: number; em_contrato: number
   pedido: number; contrato: number; comprometido: number; realizado: number; falta_solicitar: number; falta_fechar: number
   pct: Pct; inicio: string | null; limite: string | null; dias_ate_limite: number | null; sinal: Sinal; flags: Flag[]
 }
 export interface ResumoTipo { projetado_obra: number; projetado_grupos: number; fora_grupos: number; comprometido: number; falta_solicitar: number; falta_fechar: number; porSinal: Record<Sinal, number> }
 export interface Macro {
+  hoje?: string
   obra: string | null; motivo?: string; importacao: Config['importacao']; projecaoSemInsumo?: boolean; classificacaoEmpresa?: number
   grupos: LinhaMacro[]; resumo: { total_obra: number } & Record<Tipo, ResumoTipo>
 }

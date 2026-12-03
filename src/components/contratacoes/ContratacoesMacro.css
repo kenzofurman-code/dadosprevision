@@ -29,7 +29,7 @@ button.cm-sinal { cursor: pointer; }
 .cm-parado { color: #b54708; font-weight: 600; }
 .cm-abas { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .cm-abas button { border: 1px solid var(--border, #dde3e6); background: transparent; color: inherit; padding: 6px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
-.cm-abas button[aria-selected="true"] { background: var(--accent, #1f6f78); border-color: var(--accent, #1f6f78); color: #fff; }
+.cm-abas button:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--accent, #1f6f78); border-color: var(--accent, #1f6f78); color: #fff; }
 .cm-total { margin-left: auto; font-size: 12.5px; }
 .cm-FEITO { background: rgba(47, 122, 74, .1); color: #2f7a4a; }
 .cm-separador { opacity: .4; }
@@ -44,3 +44,58 @@ button.cm-sinal { cursor: pointer; }
 .cm-p-NAO_INICIADO, .cm-p-DISPENSADO { border-left-color: #9aa4ad; opacity: .8; }
 .cm-medicoes { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .cm-alerta-linha { color: #b3261e; font-size: 11.5px; }
+
+.cm-vista, .cm-cal-cabecalho, .cm-cal-filtros, .cm-cal-legenda {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cm-vista, .cm-cal-cabecalho, .cm-cal-legenda { justify-content: space-between; }
+.cm-vista { padding-bottom: 12px; border-bottom: 1px solid var(--border, #dde3e6); }
+.cm-calendario { container-type: inline-size; min-width: 0; }
+.cm-calendario :is(h4, h5, p) { margin: 0; }
+.cm-cal-cabecalho h4 { font-size: 1.125rem; }
+.cm-cal-cabecalho h4::first-letter { text-transform: uppercase; }
+.cm-cal-filtros label { font-size: .8125rem; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cm-cal-filtros select { width: auto; min-width: 0; max-width: 100%; color: inherit; background: var(--surface, #fff); }
+.cm-cal-navegacao { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; margin: 14px 0; }
+.cm-cal-navegacao button { display: grid; place-items: center; min-height: 32px; }
+.cm-cal-navegacao button:disabled { opacity: .45; cursor: default; }
+.cm-cal-navegacao input[type='range'] { display: block; width: 100%; height: 32px; margin: 0; padding: 0; border: none; background: transparent; accent-color: var(--accent, #1f6f78); cursor: pointer; }
+.cm-cal-marcas { display: flex; justify-content: space-between; text-transform: capitalize; font-size: .75rem; }
+.cm-cal-mes-ativo { font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
+.cm-calendario .cm-cal-legenda { margin-bottom: 8px; font-size: .8125rem; }
+.cm-cal-meses { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.cm-cal-mes { min-width: 0; border: 1px solid var(--border, #dde3e6); border-radius: 12px; overflow: hidden; }
+.cm-cal-mes-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap; padding: 10px 12px; background: var(--surface-2, #edf4f2); }
+.cm-cal-mes-topo h4 { font-size: .9375rem; text-transform: capitalize; }
+.cm-cal-mes-topo h4 span { font-size: .75rem; font-weight: 500; }
+.cm-cal-mes-topo > span { font-size: .75rem; }
+.cm-cal-lista, .cm-cal-etapas { margin: 0; padding: 0; list-style: none; }
+.cm-cal-vencimento { padding: 12px; overflow-wrap: anywhere; }
+.cm-cal-vencimento + .cm-cal-vencimento { border-top: 1px solid var(--border, #dde3e6); }
+.cm-cal-prazo { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; margin-bottom: 7px; }
+.cm-cal-prazo time, .cm-cal-valores { font-variant-numeric: tabular-nums; }
+.cm-cal-prazo time { font-size: .9375rem; font-weight: 750; }
+.cm-cal-prazo .cm-sinal { font-size: .6875rem; }
+.cm-cal-vencimento h5 { font-size: .9375rem; line-height: 1.3; }
+.cm-cal-tipo, .cm-cal-detalhe, .cm-cal-etapa, .cm-cal-demais, .cm-cal-vazio { font-size: .75rem; line-height: 1.45; }
+.cm-calendario .cm-cal-detalhe { margin-top: 3px; }
+.cm-cal-valores { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; font-size: .8125rem; margin-top: 7px; }
+.cm-cal-valores small { font-weight: 650; }
+.cm-cal-etapa { padding-top: 7px; margin-top: 8px; border-top: 1px solid var(--border, #dde3e6); }
+.cm-cal-etapa > strong { display: block; font-weight: 650; }
+.cm-cal-etapa .cm-cal-valores { margin-top: 3px; font-size: .75rem; }
+.cm-cal-etapa details, .cm-cal-demais { margin-top: 6px; }
+.cm-cal-etapa ul { padding-inline-start: 16px; margin: 3px 0 0; }
+.cm-calendario summary { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.cm-cal-vazio { padding: 12px; }
+.cm-vista button:hover, .cm-abas button:not([aria-pressed='true']):hover, .cm-cal-navegacao button:not(:disabled):hover { border-color: var(--accent, #1f6f78); }
+.cm-card :is(button, input, select, summary):focus-visible { outline: 2px solid var(--accent, #1f6f78); outline-offset: 2px; }
+@container (max-width: 1290px) { .cm-cal-meses { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 720px) { .cm-cal-meses { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 430px) {
+  .cm-cal-meses { grid-template-columns: 1fr; }
+  .cm-cal-marcas span:nth-child(2n):not(:last-child):not(.cm-cal-mes-ativo) { visibility: hidden; }
+}

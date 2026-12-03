@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { api, type Fase, type LinhaMacro, type Macro, type Tipo } from './contratacoes-api'
 import { ContratacoesMicro } from './ContratacoesMicro'
+import { ContratacoesCalendario } from './ContratacoesCalendario'
 import './ContratacoesMacro.css'
 
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
@@ -18,7 +19,7 @@ const flagDa = (g: LinhaMacro, fase: Fase) => g.flags.find((f) => f.fase === fas
 const situacao = (g: LinhaMacro, fase: Fase): Situacao =>
   g.sinal === 'PENDENCIA' || g.sinal === 'SEM_PROJECAO' || g.sinal === 'CONCLUIDO' ? g.sinal : flagDa(g, fase)?.estado ?? 'SEM_DATA'
 const TIPOS: Record<Tipo, string> = { MATERIAL: 'Material', MAO_DE_OBRA: 'Mão de obra' }
-const FASES: Record<Fase, string> = { SOLICITACAO: 'Solicitação', MAPA: 'Mapa de cotação', PEDIDO_CONTRATO: 'Pedido/Contrato' }
+const FASES: Record<Fase, string> = { SOLICITACAO: 'de solicitação', MAPA: 'de mapa de cotação', PEDIDO_CONTRATO: 'de pedido ou contrato' }
 const limiteTexto = (d: number | null) => (d === null ? '' : d < 0 ? `há ${-d} dias` : d === 0 ? 'hoje' : `em ${d} dias`)
 
 export function ContratacoesMacro({ projectId, onConfigurar }: { projectId: string; onConfigurar: () => void }) {
@@ -26,6 +27,7 @@ export function ContratacoesMacro({ projectId, onConfigurar }: { projectId: stri
   const [erro, setErro] = useState<string | null>(null)
   const [tipo, setTipo] = useState<Tipo>('MATERIAL')
   const [fase, setFase] = useState<Fase>('SOLICITACAO')
+  const [vista, setVista] = useState<'calendario' | 'tabela'>('calendario')
   const [filtro, setFiltro] = useState<Situacao | null>(null)
   const [aberto, setAberto] = useState<number | null>(null)
 
@@ -74,18 +76,27 @@ export function ContratacoesMacro({ projectId, onConfigurar }: { projectId: stri
           <button type="button" className="cm-btn cm-link" onClick={onConfigurar}>Abrir configuração</button>
         </p>
       )}
+      <div className="cm-vista">
+        <div className="cm-abas" role="group" aria-label="Visualização de contratações">
+          <button type="button" aria-pressed={vista === 'calendario'} onClick={() => setVista('calendario')}>Calendário</button>
+          <button type="button" aria-pressed={vista === 'tabela'} onClick={() => setVista('tabela')}>Tabela</button>
+        </div>
+        <button type="button" className="cm-btn" onClick={onConfigurar}>Configurar</button>
+      </div>
+      <div className="cm-abas" role="group" aria-label="Tipo de prazo">
+        {(Object.keys(FASES) as Fase[]).map((f) => (
+          <button type="button" key={f} aria-pressed={fase === f} className="cm-fase"
+            onClick={() => { setFase(f); setFiltro(null) }}>
+            Limite {FASES[f]}
+          </button>
+        ))}
+      </div>
+      {vista === 'calendario' ? <ContratacoesCalendario key={projectId} macro={macro} fase={fase} /> : <>
       <div className="cm-abas" role="tablist">
         {(['MATERIAL', 'MAO_DE_OBRA'] as Tipo[]).map((t) => (
           <button type="button" role="tab" key={t} aria-selected={tipo === t}
             onClick={() => { setTipo(t); setFiltro(null); setAberto(null) }}>
             {TIPOS[t]} · {moeda.format(macro.resumo[t].projetado_obra)}
-          </button>
-        ))}
-        <span className="cm-separador" aria-hidden="true">|</span>
-        {(Object.keys(FASES) as Fase[]).map((f) => (
-          <button type="button" role="tab" key={f} aria-selected={fase === f} className="cm-fase"
-            onClick={() => { setFase(f); setFiltro(null) }}>
-            Limite {FASES[f].toLowerCase()}
           </button>
         ))}
         <span className="cm-muted cm-total">Total da obra {moeda.format(macro.resumo.total_obra)}</span>
@@ -105,7 +116,6 @@ export function ContratacoesMacro({ projectId, onConfigurar }: { projectId: stri
             </button>
           ))}
         </div>
-        <button type="button" className="cm-btn cm-link" onClick={onConfigurar}>Configurar</button>
       </div>
       {!linhas.length ? <p className="cm-muted">Nenhum grupo de {TIPOS[tipo].toLowerCase()}{filtro ? ' com esse filtro' : ''}. Crie em Configurar.</p> : (
         <div className="cm-rolagem">
@@ -115,7 +125,7 @@ export function ContratacoesMacro({ projectId, onConfigurar }: { projectId: stri
                 <th>Grupo</th><th className="cm-num">Projetado</th><th className="cm-num">Solicitado</th>
                 <th className="cm-num">Pedido</th><th className="cm-num">Contrato</th><th className="cm-num">Comprometido</th>
                 <th className="cm-num">Realizado</th><th className="cm-num">Falta solicitar</th><th className="cm-num">Falta fechar</th>
-                <th>Início</th><th>Limite {FASES[fase].toLowerCase()}</th><th>Situação</th>
+                <th>Início</th><th>Limite {FASES[fase]}</th><th>Situação</th>
               </tr>
             </thead>
             <tbody>
@@ -144,6 +154,7 @@ export function ContratacoesMacro({ projectId, onConfigurar }: { projectId: stri
           </table>
         </div>
       )}
+      </>}
     </div>
   )
 }

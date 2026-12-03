@@ -394,6 +394,8 @@ test('macro: etapa em grupo de material e de mão de obra soma só o próprio ti
   const mat = r.grupos.find((g) => g.tipo === 'MATERIAL'), mo = r.grupos.find((g) => g.tipo === 'MAO_DE_OBRA')
   assert.deepEqual([mat.projetado, mat.comprometido], [800, 800])
   assert.deepEqual([mo.projetado, mo.contrato, mo.comprometido], [200, 150, 150])
+  assert.deepEqual(mat.etapas_financeiro, [{ codigo: 'a', projetado: 800, comprometido: 800 }])
+  assert.deepEqual(mo.etapas_financeiro, [{ codigo: 'a', projetado: 200, comprometido: 150 }])
   assert.deepEqual([r.resumo.total_obra, r.resumo.MATERIAL.projetado_obra, r.resumo.MATERIAL.projetado_grupos, r.resumo.MATERIAL.fora_grupos], [2000, 1800, 800, 1000])
   assert.deepEqual([r.resumo.MAO_DE_OBRA.projetado_obra, r.resumo.MAO_DE_OBRA.fora_grupos], [200, 0])
 })

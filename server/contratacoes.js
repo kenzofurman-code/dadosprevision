@@ -285,14 +285,17 @@ export function flagsDoGrupo({ inicio, lead_time, prazo_emissao, prazo_entrega, 
 export function calcularMacro({ grupos, projetado, valores, inicio, hoje }) {
   const linhas = grupos.map((g) => {
     const soma = { projetado: 0, solicitado: 0, cotado: 0, em_pedido: 0, em_contrato: 0, realizado_pedido: 0, realizado_contrato: 0, solicitado_efetivo: 0 }
+    const etapasFinanceiro = []
     let menorInicio = null
     for (const e of g.etapas) {
       const chave = `${e}|${g.tipo}`
       const val = valores.get(chave) || {}
       const n = (f) => Number(val[f]) || 0
-      soma.projetado += projetado.get(chave) || 0
+      const custo = projetado.get(chave) ?? null
+      soma.projetado += custo ?? 0
       for (const f of ['solicitado', 'cotado', 'em_pedido', 'em_contrato', 'realizado_pedido', 'realizado_contrato']) soma[f] += n(f)
       const comprometido = n('realizado_pedido') + n('em_pedido') + n('realizado_contrato') + n('em_contrato')
+      etapasFinanceiro.push({ codigo: e, projetado: custo, comprometido })
       // Contrato fechado sem passar pela solicitação também conta como solicitado.
       soma.solicitado_efetivo += Math.max(n('solicitado'), comprometido)
       const ini = inicio.get(e)
@@ -318,6 +321,7 @@ export function calcularMacro({ grupos, projetado, valores, inicio, hoje }) {
     else sinal = 'NO_PRAZO'
     return {
       id: g.id, tipo: g.tipo, item: g.item, insumos: g.insumos, lead_time: g.lead_time, etapas: g.etapas.length,
+      etapas_financeiro: etapasFinanceiro,
       projetado: P, solicitado: soma.solicitado, solicitado_efetivo: soma.solicitado_efetivo, cotado: soma.cotado,
       em_pedido: soma.em_pedido, em_contrato: soma.em_contrato, pedido, contrato, comprometido, realizado,
       falta_solicitar: Math.max(0, P - soma.solicitado_efetivo), falta_fechar: Math.max(0, P - comprometido),
