@@ -73,6 +73,19 @@ test('primeira entrada faz login, segue o GD4 e abre a sessão', async () => {
   assert.equal(amb.chamadas[4].init.headers.cookie, 'idToken=wf-sessao')
 })
 
+test('pedidos ao GD4 pedem HTML como navegador; à API pedem JSON', async () => {
+  const amb = ambiente(rotasPadrao())
+  const cliente = novoCliente(amb)
+  await cliente.entrar()
+  await cliente.getApi('/devices?page=1')
+  for (const c of amb.chamadas.filter((x) => x.url.startsWith(GD4))) {
+    assert.doesNotMatch(c.init.headers.accept, /json/)
+    assert.match(c.init.headers.accept, /text\/html/)
+    assert.match(c.init.headers['user-agent'], /Mozilla/)
+  }
+  assert.match(amb.chamadas.at(-1).init.headers.accept, /application\/json/)
+})
+
 test('segunda entrada renova pelo refreshToken sem logar', async () => {
   const amb = ambiente(rotasPadrao())
   const cliente = novoCliente(amb)

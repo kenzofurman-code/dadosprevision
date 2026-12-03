@@ -51,7 +51,11 @@ export function criarClienteCatraca({
     // Nunca manda tokens, cookies ou senha sem TLS (ex.: Location com http:// gerado atrás de proxy).
     if (new URL(url).protocol !== 'https:') throw new Error(`Endereço sem HTTPS recusado em ${servico(url)}.`)
     if (pausaMs > 0) await dormir(pausaMs)
-    const headers = { accept: 'application/json, text/html' }
+    // O GD4 é Laravel: pedido que "aceita JSON" recebe 401 em vez do redirecionamento de login. Lá, pede HTML como navegador.
+    const ehGd4 = new URL(url).origin === GD4
+    const headers = ehGd4
+      ? { accept: 'text/html,application/xhtml+xml', 'user-agent': 'Mozilla/5.0 (compatible; dadosprevision-catraca)' }
+      : { accept: 'application/json' }
     const cookie = cabecalhoCookie(url)
     if (cookie) headers.cookie = cookie
     if (corpo !== undefined) headers['content-type'] = 'application/json'
