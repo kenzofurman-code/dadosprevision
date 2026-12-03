@@ -20,7 +20,6 @@ export type EstadoFlag = 'FEITO' | 'ATRASADO' | 'ATENCAO' | 'NO_PRAZO' | 'SEM_DA
 export interface Flag { fase: Fase; limite: string | null; dias: number | null; estado: EstadoFlag }
 export interface EtapaCalendario {
   codigo: string; nome: string | null; projetado: number | null; comprometido: number
-  tarefas: { id: string; nome: string; pavimento: string | null }[]
 }
 export interface LinhaMacro {
   id: number; tipo: Tipo; item: string; insumos: string | null; lead_time: number; etapas: number

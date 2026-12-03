@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { EstadoFlag, EtapaCalendario, Fase, Flag, LinhaMacro, Macro } from './contratacoes-api'
 
 const mesLongo = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' })
@@ -26,10 +26,6 @@ function Etapa({ etapa }: { etapa: EtapaCalendario }) {
       <small>{etapa.codigo}</small>
       {etapa.nome && <strong>{etapa.nome}</strong>}
       <Valores comprometido={etapa.comprometido} projetado={etapa.projetado} />
-      {etapa.tarefas.length > 0 && <details open={etapa.tarefas.length <= 2}>
-        <summary>{etapa.tarefas.length === 1 ? '1 tarefa do cronograma' : `${etapa.tarefas.length} tarefas do cronograma`}</summary>
-        <ul>{etapa.tarefas.map((t) => <li key={t.id}>{t.nome}{t.pavimento ? ` · ${t.pavimento}` : ''}</li>)}</ul>
-      </details>}
     </li>
   )
 }
@@ -38,7 +34,6 @@ function Vencimento({ grupo, prazo, temProjecao }: {
   grupo: LinhaMacro; prazo: Flag & { limite: string }; temProjecao: boolean
 }) {
   const etapas = grupo.etapas_detalhe ?? []
-  const [primeira, ...demais] = etapas
   const detalhe = [grupo.insumos, grupo.pacote_servicos].filter((s) => s && s !== grupo.item)
   return (
     <li className="cm-cal-vencimento">
@@ -48,12 +43,13 @@ function Vencimento({ grupo, prazo, temProjecao }: {
       </div>
       <h5>{grupo.item}</h5>
       <p className="cm-cal-tipo">{grupo.tipo === 'MATERIAL' ? 'Material' : 'Mão de obra'}</p>
-      {detalhe.length > 0 && <p className="cm-cal-detalhe">{[...new Set(detalhe)].join(' · ')}</p>}
       <Valores comprometido={grupo.comprometido} projetado={temProjecao ? grupo.projetado : null} />
-      {primeira && <ul className="cm-cal-etapas" aria-label="Etapas do orçamento"><Etapa etapa={primeira} /></ul>}
-      {demais.length > 0 && <details className="cm-cal-demais">
-        <summary>{demais.length === 1 ? 'Mais 1 etapa do orçamento' : `Mais ${demais.length} etapas do orçamento`}</summary>
-        <ul className="cm-cal-etapas">{demais.map((etapa) => <Etapa key={etapa.codigo} etapa={etapa} />)}</ul>
+      {(detalhe.length > 0 || etapas.length > 0) && <details className="cm-cal-detalhes">
+        <summary><ChevronDown aria-hidden="true" size={16} />Detalhes do grupo</summary>
+        {detalhe.length > 0 && <p className="cm-cal-detalhe">{[...new Set(detalhe)].join(' · ')}</p>}
+        {etapas.length > 0 && <ul className="cm-cal-etapas" aria-label="Etapas do orçamento">
+          {etapas.map((etapa) => <Etapa key={etapa.codigo} etapa={etapa} />)}
+        </ul>}
       </details>}
     </li>
   )

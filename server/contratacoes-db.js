@@ -424,34 +424,28 @@ export async function valoresPorEtapa(obra, tipoDe) {
   return mapa
 }
 
-// Atividades do cronograma ligadas às etapas via pesos do orçamento.
-async function cronogramaPorEtapa(projetoId) {
+// Menor início no cronograma por etapa, para calcular os prazos.
+async function inicioPorEtapa(projetoId) {
   const { rows } = await query(
-    `SELECT DISTINCT p.codigo, a.id_prevision, a.servico_nome, a.pavimento_nome,
-            TO_CHAR(a.data_inicio, 'YYYY-MM-DD') AS inicio
+    `SELECT p.codigo, TO_CHAR(MIN(a.data_inicio), 'YYYY-MM-DD') AS inicio
      FROM pesos_orcamento p JOIN atividades a ON a.projeto_id = p.projeto_id AND a.id_prevision = p.id_atividade
-     WHERE p.projeto_id = $1 ORDER BY inicio NULLS LAST, a.servico_nome, a.pavimento_nome, a.id_prevision`, [projetoId])
+     WHERE p.projeto_id = $1 AND a.data_inicio IS NOT NULL GROUP BY p.codigo`, [projetoId])
   const inicio = new Map()
-  const tarefas = new Map()
   for (const r of rows) {
     const c = etapaParaMega(r.codigo)
-    if (!c) continue
-    if (r.inicio && !inicio.has(c)) inicio.set(c, r.inicio)
-    if (!r.servico_nome) continue
-    if (!tarefas.has(c)) tarefas.set(c, new Map())
-    tarefas.get(c).set(r.id_prevision, { id: r.id_prevision, nome: r.servico_nome, pavimento: r.pavimento_nome })
+    if (c && (!inicio.has(c) || r.inicio < inicio.get(c))) inicio.set(c, r.inicio)
   }
-  return { inicio, tarefas }
+  return inicio
 }
 
 export async function obterMacro(projetoId, hoje = hojeNoBrasil()) {
   const obra = await obraDoProjeto(projetoId)
   if (!obra) return { obra: null, motivo: 'Este projeto não tem obra do Mega vinculada.' }
   const [importacao, classif] = await Promise.all([ultimaImportacao(projetoId), classificadorDaObra(projetoId)])
-  const [proj, valores, cronograma, gruposRes, etapasRes] = await Promise.all([
+  const [proj, valores, inicio, gruposRes, etapasRes] = await Promise.all([
     projetadoPorTipo(importacao?.id, classif.tipoDe),
     valoresPorEtapa(obra, classif.tipoDe),
-    cronogramaPorEtapa(projetoId),
+    inicioPorEtapa(projetoId),
     query(`SELECT id, tipo, item, insumos, pacote_servicos, lead_time, prazo_emissao, prazo_entrega
            FROM contratacao_grupos WHERE projeto_id = $1 ORDER BY ordem, id`, [projetoId]),
     query(`SELECT grupo_id, codigo_etapa, COALESCE(NULLIF(nome_obra, ''), nome_padrao) AS nome
@@ -464,7 +458,7 @@ export async function obterMacro(projetoId, hoje = hojeNoBrasil()) {
   }
   const grupos = gruposRes.rows.map((g) => ({ ...g, lead_time: Number(g.lead_time) || 0,
     etapas: (etapasDo.get(g.id) || []).map((e) => e.codigo_etapa) }))
-  const macro = calcularMacro({ grupos, projetado: proj.mapa, valores, inicio: cronograma.inicio, hoje })
+  const macro = calcularMacro({ grupos, projetado: proj.mapa, valores, inicio, hoje })
   const grupoPorId = new Map(grupos.map((g) => [g.id, g]))
   return { obra, hoje, importacao, projecaoSemInsumo: proj.semDescricao, classificacaoEmpresa: classif.empresa,
     ...macro, grupos: macro.grupos.map(({ etapas_financeiro, ...g }) => ({
@@ -472,7 +466,6 @@ export async function obterMacro(projetoId, hoje = hojeNoBrasil()) {
       pacote_servicos: grupoPorId.get(g.id).pacote_servicos,
       etapas_detalhe: etapas_financeiro.map((e, i) => ({
         ...e, nome: etapasDo.get(g.id)[i].nome,
-        tarefas: [...(cronograma.tarefas.get(e.codigo)?.values() || [])],
       })),
     })) }
 }
