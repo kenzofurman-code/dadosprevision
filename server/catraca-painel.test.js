@@ -125,3 +125,44 @@ test('pessoas ordenadas por obra e nome', () => {
   })
   assert.deepEqual(r.pessoas.map((x) => `${x.obra}/${x.nome}`), ['A/Caio', 'B/Ana', 'B/Zeca'])
 })
+
+import { lerInversoes, aplicarInversao } from './catraca-painel.js'
+
+test('lerInversoes aceita patrimônio com ou sem data de fim', () => {
+  const m = lerInversoes(' 000322 , 000294:2026-12-15 ,, ')
+  assert.deepEqual([...m], [['000322', null], ['000294', '2026-12-15']])
+  assert.equal(lerInversoes('').size, 0)
+  assert.equal(lerInversoes(undefined).size, 0)
+})
+
+test('lerInversoes rejeita data inválida', () => {
+  assert.throws(() => lerInversoes('000322:15/12/2026'), /CATRACA_SENTIDO_INVERTIDO/)
+})
+
+test('aplicarInversao troca entrada e saída só nas catracas listadas e antes da data de fim', () => {
+  const passagens = [
+    { device_id: 'q', sentido: 'entrada', ocorrida_em: '2026-12-01T10:00:00Z' },
+    { device_id: 'q', sentido: 'saida', ocorrida_em: '2026-12-01T20:00:00Z' },
+    { device_id: 'q', sentido: 'bloqueio', ocorrida_em: '2026-12-01T20:00:00Z' },
+    { device_id: 'q', sentido: 'entrada', ocorrida_em: '2026-12-15T10:00:00Z' },
+    { device_id: 'p', sentido: 'entrada', ocorrida_em: '2026-12-01T10:00:00Z' },
+  ]
+  const r = aplicarInversao(passagens, new Map([['q', '000322'], ['p', '000295']]), new Map([['000322', '2026-12-15']]))
+  assert.deepEqual(r.map((x) => x.sentido), ['saida', 'entrada', 'bloqueio', 'entrada', 'entrada'])
+  assert.equal(passagens[0].sentido, 'entrada')
+})
+
+test('aplicarInversao sem data de fim inverte sempre', () => {
+  const r = aplicarInversao([{ device_id: 'q', sentido: 'saida', ocorrida_em: '2030-01-01T10:00:00Z' }], new Map([['q', '000322']]), new Map([['000322', null]]))
+  assert.equal(r[0].sentido, 'entrada')
+})
+
+test('montarPainel aplica a inversão da catraca antes de calcular as horas', () => {
+  const r = rodar({
+    catracas: [catraca('d1', 'Qoya', { patrimonio: '000322' })],
+    passagens: [pass('a', 'saida', '7:00'), pass('a', 'entrada', '17:00')],
+    inversoes: new Map([['000322', null]]),
+  })
+  assert.equal(r.pessoas[0].minutos, 540)
+  assert.equal(r.cartoes[0].colaboradores, 1)
+})

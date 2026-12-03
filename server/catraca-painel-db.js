@@ -1,7 +1,7 @@
 // Leitura do painel "Dados catracas" (somente leitura no schema `catraca`): resumo do dia e tabelas paginadas.
 import { query } from './db.js'
 import { diaBrasilia } from './catraca-janela.js'
-import { montarPainel } from './catraca-painel.js'
+import { aplicarInversao, lerInversoes, montarPainel } from './catraca-painel.js'
 
 const DIA_MS = 24 * 60 * 60 * 1000
 const erro400 = (msg) => Object.assign(new Error(msg), { status: 400 })
@@ -44,7 +44,7 @@ export function montarConsultaPassagens({ dia, obra = '', search = '', page = 0,
   return {
     contagem: { sql: `SELECT COUNT(*)::int AS total ${from}`, params: [...params] },
     dados: {
-      sql: `SELECT p.id, p.ocorrida_em, c.obra_nome AS obra, p.device_id, p.pessoa_nome, p.pessoa_tipo, p.sentido, p.evento
+      sql: `SELECT p.id, p.ocorrida_em, c.obra_nome AS obra, c.patrimonio, p.device_id, p.pessoa_nome, p.pessoa_tipo, p.sentido, p.evento
         ${from} ORDER BY p.ocorrida_em DESC, p.id LIMIT $${n + 1} OFFSET $${n + 2}`,
       params: [...params, tamanho, paginaValida(page) * tamanho],
     },
@@ -92,6 +92,7 @@ async function carregarDia(dia) {
   const painel = montarPainel({
     dia, hoje: diaBrasilia(new Date()), ultimaColeta: ultimaColeta ?? null,
     catracas: catracas.rows, passagens: passagens.rows, pessoas,
+    inversoes: lerInversoes(process.env.CATRACA_SENTIDO_INVERTIDO),
   })
   return { ...painel, ultimaCarga: ultimaCarga ?? null }
 }
@@ -111,9 +112,10 @@ export async function dadosCatraca(tabela, { dia, obra = '', search = '', page =
   if (tabela === 'passagens') {
     const { contagem, dados } = montarConsultaPassagens({ dia, obra, search, page, pageSize })
     const [{ rows: [{ total }] }, { rows }] = await Promise.all([query(contagem.sql, contagem.params), query(dados.sql, dados.params)])
+    const corrigidas = aplicarInversao(rows, new Map(rows.map((r) => [r.device_id, r.patrimonio])), lerInversoes(process.env.CATRACA_SENTIDO_INVERTIDO))
     const tamanho = dados.params.at(-2)
     const pagina = paginaValida(page)
-    return { records: rows, total, page: pagina, pageSize: tamanho, hasMore: (pagina + 1) * tamanho < total }
+    return { records: corrigidas, total, page: pagina, pageSize: tamanho, hasMore: (pagina + 1) * tamanho < total }
   }
   const campos = EM_MEMORIA[tabela]
   if (!campos) throw erro400(`Tabela de catracas desconhecida: ${tabela}`)

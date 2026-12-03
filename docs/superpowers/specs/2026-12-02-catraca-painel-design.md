@@ -151,6 +151,17 @@ feitas depois do cálculo. A aba 3 é SQL paginado direto.
 - Dados reais só aparecem depois da coleta no servidor gravando no banco. Localmente não há Postgres, então a
   tela é verificada com o teste de integração e, se possível, com um banco descartável.
 
+## Catracas com sentido trocado (decisão do usuário, 2026-12-02)
+
+Na verificação com dados reais, a catraca da **Qoya (patrimônio 000322)** registrou saídas às 6–7h e entradas às
+16–17h: entrada e saída estão trocadas na instalação. O usuário escolheu **inverter no sistema**:
+
+- Variável `CATRACA_SENTIDO_INVERTIDO` com patrimônios separados por vírgula. `PATRIMONIO` inverte sempre;
+  `PATRIMONIO:AAAA-MM-DD` inverte só antes desse dia (a data em que a catraca for corrigida na obra).
+- A troca `entrada ↔ saida` é feita **na leitura**: no cálculo de horas e na aba Passagens. Bloqueios não
+  mudam. O banco continua guardando o que a catraca mandou.
+- Na Poty, a catraca registra quase só saídas. Isso não se corrige no sistema e precisa ser verificado na obra.
+
 ## Decisões menores do design (podem ser revistas)
 
 - **Obras nos cartões:** todas as catracas em `catraca.catraca`. Obra sem passagens no dia aparece com zero.

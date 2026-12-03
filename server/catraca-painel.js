@@ -3,6 +3,32 @@
 import { calcularJornadas, diaFechado } from './catraca-horas.js'
 
 export const SEM_CADASTRO = 'Sem cadastro no GD4'
+
+// Catracas instaladas com o sentido trocado (ex.: Qoya, observado em 2026-12-02). Configuração CATRACA_SENTIDO_INVERTIDO:
+// "PATRIMONIO" inverte sempre; "PATRIMONIO:AAAA-MM-DD" inverte só antes desse dia (data em que foi corrigida na obra).
+// A correção é feita na leitura: o banco guarda o que a catraca mandou.
+export function lerInversoes(texto) {
+  const regras = new Map()
+  for (const item of String(texto ?? '').split(',').map((s) => s.trim()).filter(Boolean)) {
+    const [patrimonio, ate = null] = item.split(':').map((s) => s.trim())
+    if (ate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(ate)) throw new Error(`CATRACA_SENTIDO_INVERTIDO: data inválida em "${item}" (use PATRIMONIO:AAAA-MM-DD).`)
+    regras.set(patrimonio, ate)
+  }
+  return regras
+}
+
+const TROCA = { entrada: 'saida', saida: 'entrada' }
+
+export function aplicarInversao(passagens, patrimonioPorDevice, inversoes) {
+  if (!inversoes.size) return passagens
+  return passagens.map((p) => {
+    const patrimonio = patrimonioPorDevice.get(p.device_id)
+    if (!inversoes.has(patrimonio) || !TROCA[p.sentido]) return p
+    const ate = inversoes.get(patrimonio)
+    if (ate && Date.parse(p.ocorrida_em instanceof Date ? p.ocorrida_em.toISOString() : p.ocorrida_em) >= Date.parse(`${ate}T03:00:00Z`)) return p
+    return { ...p, sentido: TROCA[p.sentido] }
+  })
+}
 const chave = (device, pessoa) => `${device}\u0000${pessoa}`
 const comparar = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'pt-BR')
 
@@ -16,8 +42,9 @@ function distintosComEntrada(passagens, tipo) {
   return (device) => porCatraca.get(device)?.size ?? 0
 }
 
-export function montarPainel({ dia, hoje, ultimaColeta, catracas, passagens, pessoas }) {
+export function montarPainel({ dia, hoje, ultimaColeta, catracas, passagens: brutas, pessoas, inversoes = new Map() }) {
   const fechado = diaFechado(dia, { hoje, ultimaColeta })
+  const passagens = aplicarInversao(brutas, new Map(catracas.map((c) => [c.device_id, c.patrimonio])), inversoes)
   const obraDe = new Map(catracas.map((c) => [c.device_id, c.obra_nome]))
   const cadastro = new Map(pessoas.map((p) => [chave(p.device_id, p.person_id), p]))
   const nomeNaPassagem = new Map()
