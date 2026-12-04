@@ -146,12 +146,16 @@ export function linesExtent(lines: LabelLine[], x1: number, x2: number) {
   return top === Infinity ? null : { top, bottom }
 }
 
-export type LabelColumn = { x: number; items: Array<{ key: string; text: string; color: string; value: number }> }
+export type LabelColumn = {
+  x: number
+  /** Em ordem de cima para baixo; `below` vai para baixo das curvas (se não couber, volta para cima). */
+  items: Array<{ key: string; text: string; color: string; below?: boolean }>
+}
 
 /**
- * Empilha os valores de cada mês numa coluna com o mesmo espaçamento entre todos os rótulos, na mesma
- * ordem vertical das curvas, acima de todas as linhas (ou abaixo, se não couber em cima). Assim nenhum
- * rótulo cobre ponto, linha ou outro rótulo.
+ * Empilha os valores de cada mês numa coluna com o mesmo espaçamento entre todos os rótulos, sempre na
+ * mesma ordem: os de cima acima de todas as linhas e os marcados `below` abaixo delas. Assim nenhum
+ * rótulo cobre ponto, linha ou outro rótulo, e cada curva tem sempre a mesma posição na pilha.
  */
 export function stackLabels(
   columns: LabelColumn[],
@@ -164,26 +168,32 @@ export function stackLabels(
 ): PlacedLabel[] {
   const { fontSize, bounds, lines, obstacles = [] } = options
   const spacing = Math.max(3, Math.round(fontSize * 0.3))
+  const height = labelSize('0', fontSize).height
+  const stackHeight = (count: number) => count * height + Math.max(0, count - 1) * spacing
   const placed: PlacedLabel[] = []
   for (const column of columns) {
     if (!column.items.length) continue
-    const items = [...column.items].sort((a, b) => b.value - a.value)
-    const width = Math.max(...items.map((item) => labelSize(item.text, fontSize).width))
-    const height = labelSize('0', fontSize).height
-    const stackHeight = items.length * height + (items.length - 1) * spacing
+    const width = Math.max(...column.items.map((item) => labelSize(item.text, fontSize).width))
     const x = Math.max(bounds.left, Math.min(bounds.right - width, column.x - width / 2))
     const extent = linesExtent(lines, x - 2, x + width + 2)
     if (!extent) continue
-    const aboveTop = extent.top - spacing - stackHeight
-    const belowTop = extent.bottom + spacing
-    const stackAt = (top: number) => items.map((item, index) => ({ x, y: top + index * (height + spacing), width, height, item }))
+    let above = column.items.filter((item) => !item.below)
+    let below = column.items.filter((item) => item.below)
+    const aboveFits = (count: number) => extent.top - spacing - stackHeight(count) >= bounds.top
+    const belowFits = (count: number) => extent.bottom + spacing + stackHeight(count) <= bounds.bottom
+    if (below.length && !belowFits(below.length) && aboveFits(above.length + below.length)) {
+      above = [...above, ...below]
+      below = []
+    }
+    if (above.length && !aboveFits(above.length) && belowFits(above.length + below.length)) {
+      below = [...above, ...below]
+      above = []
+    }
+    const stackAt = (items: LabelColumn['items'], top: number) => items.map((item, index) => ({ x, y: top + index * (height + spacing), width, height, item }))
     const rects = [
-      aboveTop >= bounds.top ? stackAt(aboveTop) : null,
-      belowTop + stackHeight <= bounds.bottom ? stackAt(belowTop) : null,
-    ].find((stack) => stack && !stack.some((rect) => (
-      placed.some((label) => overlaps(label, rect)) || obstacles.some((obstacle) => overlaps(obstacle, rect))
-    )))
-    if (!rects) continue
+      ...(above.length && aboveFits(above.length) ? stackAt(above, extent.top - spacing - stackHeight(above.length)) : []),
+      ...(below.length && belowFits(below.length) ? stackAt(below, extent.bottom + spacing) : []),
+    ].filter((rect) => !placed.some((label) => overlaps(label, rect)) && !obstacles.some((obstacle) => overlaps(obstacle, rect)))
     rects.forEach(({ item, ...rect }) => placed.push({
       ...rect,
       key: item.key,
@@ -197,21 +207,42 @@ export function stackLabels(
   return placed
 }
 
-export type CurrentMonthInput = { x: number; top: number; bottom: number; month: string; fontSize: number; lines: LabelLine[] }
+export type MeasurementMarkerInput = {
+  x: number
+  top: number
+  bottom: number
+  month: string
+  fontSize: number
+  lines: LabelLine[]
+  /** Rótulos de valor já posicionados: o texto da linha desvia deles. */
+  avoid?: LabelRect[]
+}
 
-/** Onde vai o texto vertical do mês atual: no espaço livre abaixo das curvas, se couber; senão no alto. */
-export function currentMonthLayout({ x, top, bottom, month, fontSize, lines }: CurrentMonthInput) {
-  const text = `Mês atual · ${formatMonth(month)}`
-  const textLength = text.length * fontSize * 0.6
-  const extent = linesExtent(lines, x - 2, x + 2)
-  const atBottom = !extent || bottom - extent.bottom - 8 >= textLength
-  const textX = x - fontSize * 0.4
-  const textY = atBottom ? bottom - 4 : top + 4
-  const rect: LabelRect = {
-    x: x - fontSize * 1.3,
-    y: atBottom ? textY - textLength : textY,
-    width: fontSize * 1.3 + 2,
-    height: textLength,
+/**
+ * Onde vai o texto vertical da última medição: à esquerda ou à direita da linha, embaixo ou no alto,
+ * afastando-se aos poucos se preciso — a primeira posição em que o texto não cruza curva nem rótulo.
+ * Se o texto completo não couber na altura do gráfico, usa uma versão mais curta.
+ */
+export function measurementMarkerLayout({ x, top, bottom, month, fontSize, lines, avoid = [] }: MeasurementMarkerInput) {
+  const textLengthOf = (value: string) => value.length * fontSize * 0.56
+  const text = [`Última medição · ${formatMonth(month)}`, 'Última medição', 'Últ. medição']
+    .find((value) => textLengthOf(value) <= bottom - top - 8) || 'Últ. medição'
+  const textLength = textLengthOf(text)
+  const width = fontSize * 1.3 + 2
+  const options: Array<{ atBottom: boolean; textX: number; textY: number; rect: LabelRect }> = []
+  for (let shift = 0; shift <= fontSize * 6; shift += 4) {
+    for (const right of [false, true]) {
+      for (const atBottom of [true, false]) {
+        const textY = atBottom ? bottom - 4 : top + 4
+        const rectX = right ? x + shift : x - width - shift
+        const rect: LabelRect = { x: rectX, y: atBottom ? textY - textLength : textY, width, height: textLength }
+        options.push({ atBottom, textX: rectX + fontSize * 1.05, textY, rect })
+      }
+    }
   }
-  return { text, textX, textY, atBottom, rect }
+  const free = (option: (typeof options)[number]) => (
+    lines.every((line) => !lineCrosses(line, option.rect)) && avoid.every((label) => !overlaps(label, option.rect, 1))
+  )
+  const chosen = options.find(free) || options.find((option) => avoid.every((label) => !overlaps(label, option.rect, 1))) || options[0]
+  return { text, textX: chosen.textX, textY: chosen.textY, atBottom: chosen.atBottom, rect: chosen.rect }
 }

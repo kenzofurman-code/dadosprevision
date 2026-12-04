@@ -24,8 +24,8 @@ import {
 import { CumulativeDeviationChart } from './components/curvas/CumulativeDeviationChart'
 import { MonthlyAdvanceCharts } from './components/curvas/MonthlyAdvanceCharts'
 import { formatMonth, formatPercent, formatSignedPercent } from './lib/curvas-formatters'
-import { PRINT_CHART_WIDTH, currentMonthLayout, labelStep, stackLabels } from './lib/curvas-labels'
-import { CurrentMonthMarker } from './components/curvas/CurrentMonthMarker'
+import { PRINT_CHART_WIDTH, labelStep, stackLabels } from './lib/curvas-labels'
+import { MeasurementMarker } from './components/curvas/MeasurementMarker'
 import type { LabelColumn, LabelLine } from './lib/curvas-labels'
 import './CurvasView.css'
 
@@ -164,6 +164,10 @@ const DEFAULT_CURVES: CurveDefinition[] = [
     origin: 'prevision',
   },
 ]
+
+const PREVISION_KIND_LABEL: Partial<Record<CurveKind, string>> = { base: 'Linha de base', planned: 'Previsto', actual: 'Realizado' }
+
+const CURVE_KIND_RANK: Partial<Record<CurveKind, number>> = { base: 0, planned: 1, actual: 2 }
 
 const IMPORTED_CURVE_COLORS = ['#7c3aed', '#ea580c', '#0891b2', '#be123c', '#65a30d', '#475569']
 
@@ -618,6 +622,7 @@ function CurveChart({
   onFocus,
   chartHeight = 230,
   printMode = false,
+  measurementMonth = null,
 }: {
   months: string[]
   series: CurveSeries[]
@@ -630,6 +635,8 @@ function CurveChart({
   onFocus: (id: string | null) => void
   chartHeight?: number
   printMode?: boolean
+  /** Último mês com medição (o mesmo do desvio acumulado), marcado com uma linha vertical. */
+  measurementMonth?: string | null
 }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
@@ -646,7 +653,8 @@ function CurveChart({
   const margin = { top: 20, right: 24, bottom: printMode ? 60 : showValues ? 46 : 38, left: printMode ? 66 : 58 }
   const chartWidth = W - margin.left - margin.right
   const innerChartPlotHeight = H - margin.top - margin.bottom
-  const x = (index: number) => margin.left + (windowMonths.length <= 1 ? chartWidth / 2 : (index * chartWidth) / (windowMonths.length - 1))
+  // Cada mês no centro da sua faixa: o primeiro não encosta nos rótulos do eixo Y.
+  const x = (index: number) => margin.left + ((index + 0.5) * chartWidth) / Math.max(1, windowMonths.length)
   const allValues = visibleSeries.flatMap((item) => item.points.slice(range.start, range.end + 1).flatMap((point) => point.value === null ? [] : [point.value]))
   const maxValue = Math.max(1, ...allValues, 0.05)
   const topValue = Math.min(1.5, Math.ceil(maxValue * 10) / 10 + (maxValue >= 1 ? 0.05 : 0.02))
@@ -674,7 +682,7 @@ function CurveChart({
 
   function indexAtPixel(pixel: number) {
     if (windowMonths.length <= 1 || chartWidth <= 0) return 0
-    return Math.max(0, Math.min(windowMonths.length - 1, Math.round(((pixel - margin.left) / chartWidth) * (windowMonths.length - 1))))
+    return Math.max(0, Math.min(windowMonths.length - 1, Math.floor(((pixel - margin.left) / chartWidth) * windowMonths.length)))
   }
 
   function pointerMove(event: ReactPointerEvent<SVGSVGElement>) {
@@ -763,7 +771,7 @@ function CurveChart({
   const seriesLines: LabelLine[] = visibleSeries.map((curve) => (
     curve.points.slice(range.start, range.end + 1).map((point, index) => point.value === null ? null : { x: x(index), y: y(point.value) })
   ))
-  const valueStep = labelStep(windowMonths.length > 1 ? chartWidth / (windowMonths.length - 1) : chartWidth, '100,0%', valueFontSize)
+  const valueStep = labelStep(chartWidth / Math.max(1, windowMonths.length), '100,0%', valueFontSize)
   const actualForAnchor = visibleSeries.find((curve) => curve.kind === 'actual')
   let anchorIndex = windowMonths.length - 1
   if (actualForAnchor) {
@@ -781,20 +789,20 @@ function CurveChart({
         const value = curve.points[range.start + index]?.value
         if (value === null || value === undefined) return []
         if (index !== anchorIndex && isRepeatedActualValue(curve, range.start, index)) return []
-        return [{ key: `${curve.id}:${index}`, text: formatPercent(value), color: curve.color, value }]
+        return [{ key: `${curve.id}:${index}`, text: formatPercent(value), color: curve.color, below: curve.kind === 'actual', rank: CURVE_KIND_RANK[curve.kind] ?? 3 }]
       })
-      return [{ x: x(index), items }]
+      // Ordem fixa na pilha: linha de base em cima, previsto no meio, realizado embaixo das curvas.
+      return [{ x: x(index), items: items.sort((a, b) => a.rank - b.rank) }]
     })
     : []
-  const currentIndex = windowMonths.indexOf(currentMonthKey())
-  const currentMarker = currentIndex >= 0
-    ? { x: x(currentIndex), top: margin.top, bottom: H - margin.bottom, month: windowMonths[currentIndex], fontSize: printMode ? 13 : 10, lines: seriesLines }
+  const measurementIndex = measurementMonth ? windowMonths.indexOf(measurementMonth) : -1
+  const measurementMarker = measurementIndex >= 0
+    ? { x: x(measurementIndex), top: margin.top, bottom: H - margin.bottom, month: windowMonths[measurementIndex], fontSize: printMode ? 13 : 10, lines: seriesLines }
     : null
   const valueLabels = stackLabels(valueColumns, {
     fontSize: valueFontSize,
-    bounds: { left: margin.left - 20, right: W - 4, top: 2, bottom: H - margin.bottom - 2 },
+    bounds: { left: margin.left + 2, right: W - 4, top: 2, bottom: H - margin.bottom - 2 },
     lines: seriesLines,
-    obstacles: currentMarker ? [currentMonthLayout(currentMarker).rect] : [],
   })
 
   return (
@@ -830,7 +838,7 @@ function CurveChart({
           </g>
         ))}
         <line className="curvas-axis-line" x1={margin.left} x2={W - margin.right} y1={H - margin.bottom} y2={H - margin.bottom} />
-        {currentMarker && <CurrentMonthMarker {...currentMarker} />}
+        {measurementMarker && <MeasurementMarker {...measurementMarker} avoid={valueLabels} />}
         {visibleSeries.map((curve) => {
           const dimmed = focusedId !== null && focusedId !== curve.id
           const points = curve.points.slice(range.start, range.end + 1)
@@ -1368,6 +1376,11 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
   const currentMonth = currentMonthKey()
 
   const series = useMemo<CurveSeries[]>(() => {
+    // Nomes curtos e fixos; a perspectiva só entra quando físico e financeiro aparecem juntos.
+    const previsionVisible = filteredDefinitions.filter((curve) => curve.origin === 'prevision' && curve.visible)
+    const bothPerspectives = (['physical', 'monetary'] as CurvePerspective[]).every((perspective) => (
+      recordByPerspective[perspective].size > 0 && previsionVisible.some((curve) => curve.perspective === perspective)
+    ))
     const sourceSeries = filteredDefinitions.map((curve) => {
       const manualMap = new Map((curve.points || []).map((point) => [point.date, point.value]))
       const points = months.map((date) => ({
@@ -1380,8 +1393,9 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
               ? (selectedBaselinePoints.get(date)?.[curve.perspective === 'physical' ? 'fisico' : 'financeiro'] ?? getPrevisionValue(recordByPerspective[curve.perspective].get(date), curve.kind))
               : getPrevisionValue(recordByPerspective[curve.perspective].get(date), curve.kind),
       }))
-      const displayLabel = curve.kind === 'base'
-        ? `${curve.perspective === 'physical' ? 'Físico' : 'Financeiro'} · ${baselineDisplayName(selectedBaseline)}`
+      const kindLabel = curve.origin === 'prevision' ? PREVISION_KIND_LABEL[curve.kind] : undefined
+      const displayLabel = kindLabel
+        ? (bothPerspectives ? `${kindLabel} · ${curve.perspective === 'physical' ? 'Físico' : 'Financeiro'}` : kindLabel)
         : curve.sourceProjectName
           ? `${curve.sourceProjectName} · ${curve.label}`
           : curve.label
@@ -1403,7 +1417,7 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
         points: projectedSfhPoints(months, actualCurve.points, plannedCurve.points, currentMonth),
       }
     })
-  }, [currentMonth, filteredDefinitions, months, recordByPerspective, selectedBaseline, selectedBaselinePoints])
+  }, [currentMonth, filteredDefinitions, months, recordByPerspective, selectedBaselinePoints])
 
   const currentPlannedSeries = useMemo(() => {
     return series.find((curve) => curve.kind === 'planned' && curve.perspective === reportPerspective) ||
@@ -1414,6 +1428,16 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
     return series.find((curve) => curve.kind === 'actual' && curve.perspective === reportPerspective) ||
       series.find((curve) => curve.kind === 'actual')
   }, [series, reportPerspective])
+
+  // Último mês com previsto e realizado — o mesmo "último mês medido" do desvio acumulado.
+  const lastMeasuredMonth = useMemo(() => {
+    const planned = currentPlannedSeries?.points || []
+    const actual = currentActualSeries?.points || []
+    for (let index = actual.length - 1; index >= 0; index -= 1) {
+      if (actual[index]?.value !== null && actual[index]?.value !== undefined && planned[index]?.value !== null && planned[index]?.value !== undefined) return actual[index].date
+    }
+    return null
+  }, [currentActualSeries, currentPlannedSeries])
 
   useEffect(() => {
     setRange({ start: 0, end: Math.max(0, months.length - 1) })
@@ -1865,6 +1889,7 @@ export function CurvasView({ projectId, projectName, records, baselineCurves = [
                         onFocus={setFocusedId}
                         chartHeight={printMode ? 370 : chartHeight}
                         printMode={printMode}
+                        measurementMonth={lastMeasuredMonth}
                       />
                       {/* Gráfico de linha demonstrando o desvio acumulado na linha do tempo */}
                       <CumulativeDeviationChart

@@ -129,8 +129,8 @@ export function MonthlyAdvanceCharts({
 
   const x = useCallback(
     (index: number) => {
-      if (windowMonths.length <= 1) return MARGIN.left + chartWidth / 2
-      return MARGIN.left + (index * chartWidth) / (windowMonths.length - 1)
+      // Cada mês no centro da sua faixa: o primeiro não encosta nos rótulos do eixo Y.
+      return MARGIN.left + ((index + 0.5) * chartWidth) / Math.max(1, windowMonths.length)
     },
     [windowMonths.length, chartWidth, MARGIN.left],
   )
@@ -143,7 +143,7 @@ export function MonthlyAdvanceCharts({
     const pixel = e.clientX - rect.left
     const index = Math.max(
       0,
-      Math.min(windowMonths.length - 1, Math.round(((pixel - MARGIN.left) / chartWidth) * (windowMonths.length - 1))),
+      Math.min(windowMonths.length - 1, Math.floor(((pixel - MARGIN.left) / chartWidth) * windowMonths.length)),
     )
     setHoverIndex(index)
   }
@@ -180,7 +180,7 @@ export function MonthlyAdvanceCharts({
   }, [maxBarValue])
 
   // Slot and bar sizing
-  const slotWidth = chartWidth / Math.max(1, windowMonths.length - 1)
+  const slotWidth = chartWidth / Math.max(1, windowMonths.length)
   const barWidth = Math.min(20, Math.max(5, (slotWidth - 8) / 2))
 
   // Variation Chart calculations
@@ -273,7 +273,7 @@ export function MonthlyAdvanceCharts({
   const barLabels = showValues
     ? placeLabels(barRequests, {
       fontSize: valueFontSize,
-      bounds: { left: MARGIN.left - 20, right: W - 4, top: 2, bottom: zeroBarY - 2 },
+      bounds: { left: MARGIN.left + 2, right: W - 4, top: 2, bottom: zeroBarY - 2 },
       obstacles: barRects,
       levels: 5,
     })
@@ -297,7 +297,7 @@ export function MonthlyAdvanceCharts({
       }),
       {
         fontSize: valueFontSize,
-        bounds: { left: MARGIN.left - 20, right: W - 4, top: 2, bottom: varChartHeight - MARGIN.bottom - 2 },
+        bounds: { left: MARGIN.left + 2, right: W - 4, top: 2, bottom: varChartHeight - MARGIN.bottom - 2 },
         lines: [
           monthlyData.map((d) => d.variationMonthly === null ? null : { x: x(d.index), y: yVar(d.variationMonthly) }),
           [{ x: MARGIN.left, y: zeroVarY }, { x: W - MARGIN.right, y: zeroVarY }],
