@@ -37,6 +37,7 @@ import {
   WalletCards,
   Wrench,
   X,
+  ScanLine,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import './App.css'
@@ -44,6 +45,7 @@ import { CurvasView } from './CurvasView'
 import { CurvasFinanceirasView } from './CurvasFinanceirasView'
 import { MegaView } from './MegaView'
 import { DiarioView } from './DiarioView'
+import { CatracaView } from './CatracaView'
 import { DiarioIndicadores } from './components/diario/DiarioIndicadores'
 import { DiarioEfetivo } from './components/diario/DiarioEfetivo'
 import { PainelTeorico } from './components/painel-teorico/PainelTeorico'
@@ -66,6 +68,7 @@ type DataView =
   | 'curvas_financeiras'
   | 'dados_mega'
   | 'dados_diario'
+  | 'dados_catraca'
   | 'gestao_a_vista'
 
 type GestaoPanelTab = 'overview' | 'panel1' | 'panel2' | 'panel3' | 'matrix' | 'panel5' | 'milestones' | 'contratacoes' | 'diario' | 'efetivo' | 'teorico' | 'restricoes'
@@ -629,6 +632,7 @@ const columns: Record<DataView, Column[]> = {
   curvas_financeiras: [],
   dados_mega: [],
   dados_diario: [],
+  dados_catraca: [],
   gestao_a_vista: [],
 }
 
@@ -1051,7 +1055,7 @@ function App() {
   const [curveBaselines, setCurveBaselines] = useState<DataRecord[]>([])
   const [gestaoMilestones, setGestaoMilestones] = useState<DataRecord[]>([])
   const [activeView, setActiveView] = useState<DataView>('gestao_a_vista')
-  const lastDataView = useRef<Exclude<DataView, 'gestao_a_vista' | 'curvas' | 'curvas_financeiras' | 'dados_mega' | 'dados_diario'>>('projects')
+  const lastDataView = useRef<Exclude<DataView, 'gestao_a_vista' | 'curvas' | 'curvas_financeiras' | 'dados_mega' | 'dados_diario' | 'dados_catraca'>>('projects')
   const [activityMode, setActivityMode] = useState<ActivityMode>('planning')
   const [budgetMode, setBudgetMode] = useState<BudgetMode>('reports')
   const [dashboardMode, setDashboardMode] = useState<DashboardMode>('general')
@@ -3451,7 +3455,7 @@ function App() {
     printWindow.focus()
   }
 
-  const isTelaExterna = activeView === 'dados_mega' || activeView === 'dados_diario' || activeView === 'curvas_financeiras'
+  const isTelaExterna = activeView === 'dados_mega' || activeView === 'dados_diario' || activeView === 'dados_catraca' || activeView === 'curvas_financeiras'
   const isMilestoneDashboard = activeView === 'gestao_a_vista' && gestaoPanelTab === 'milestones'
   const activeTab = isMilestoneDashboard
     ? { label: 'Dashboard de Marcos', icon: Flag }
@@ -3463,6 +3467,8 @@ function App() {
         ? { label: 'Dados Mega', icon: Layers3 }
         : activeView === 'dados_diario'
           ? { label: 'Dados Diário', icon: ClipboardList }
+        : activeView === 'dados_catraca'
+          ? { label: 'Dados catracas', icon: ScanLine }
         : tabs.find((tab) => tab.key === activeView) || tabs[0]
   const currentColumns =
     activeView === 'activities'
@@ -3478,7 +3484,7 @@ function App() {
               : columns[activeView]
 
   function changeView(view: DataView) {
-    if (view !== 'gestao_a_vista' && view !== 'curvas' && view !== 'curvas_financeiras' && view !== 'dados_mega' && view !== 'dados_diario') lastDataView.current = view
+    if (view !== 'gestao_a_vista' && view !== 'curvas' && view !== 'curvas_financeiras' && view !== 'dados_mega' && view !== 'dados_diario' && view !== 'dados_catraca') lastDataView.current = view
     setActiveView(view)
     setPage(0)
     setSearch('')
@@ -3685,7 +3691,7 @@ function App() {
             Dashboard de Marcos
           </button>
           <button
-            className={`header-view-button ${activeView !== 'gestao_a_vista' && activeView !== 'curvas' && activeView !== 'curvas_financeiras' && activeView !== 'dados_mega' && activeView !== 'dados_diario' ? 'active' : ''}`}
+            className={`header-view-button ${activeView !== 'gestao_a_vista' && activeView !== 'curvas' && activeView !== 'curvas_financeiras' && activeView !== 'dados_mega' && activeView !== 'dados_diario' && activeView !== 'dados_catraca' ? 'active' : ''}`}
             type="button"
             onClick={() => changeView(lastDataView.current)}
           >
@@ -3707,6 +3713,14 @@ function App() {
           >
             <ClipboardList size={16} />
             Dados Diário
+          </button>
+          <button
+            className={`header-view-button ${activeView === 'dados_catraca' ? 'active' : ''}`}
+            type="button"
+            onClick={() => changeView('dados_catraca')}
+          >
+            <ScanLine size={16} />
+            Dados catracas
           </button>
           <button type="button" onClick={synchronize} disabled={synchronizing}>
             <Database size={16} />
@@ -4078,6 +4092,8 @@ function App() {
             <MegaView />
           ) : activeView === 'dados_diario' ? (
             <DiarioView />
+          ) : activeView === 'dados_catraca' ? (
+            <CatracaView />
           ) : activeView === 'curvas_financeiras' ? (
             <CurvasFinanceirasView
               projectId={selectedProject}
