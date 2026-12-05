@@ -898,3 +898,33 @@ CREATE TABLE IF NOT EXISTS catraca.colaborador (
   registro TEXT,
   atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Equipes das catracas (escritas pela funcionalidade de equipes do app: painel e tela do mestre).
+-- Ligação da obra (catraca) com o projeto da Prevision e versão do link do mestre.
+CREATE TABLE IF NOT EXISTS catraca.obra_config (
+  device_id TEXT PRIMARY KEY,
+  projeto_id TEXT,
+  link_versao INTEGER NOT NULL DEFAULT 1,
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS catraca.equipe (
+  id SERIAL PRIMARY KEY,
+  device_id TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  servico_id TEXT,
+  servico_nome TEXT,
+  criada_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  arquivada_em TIMESTAMPTZ
+);
+
+-- Histórico: cada linha diz "a partir de `desde`, esta pessoa está nesta equipe" (equipe_id nulo = tirada da equipe).
+CREATE TABLE IF NOT EXISTS catraca.equipe_membro (
+  device_id TEXT NOT NULL,
+  person_id TEXT NOT NULL,
+  desde DATE NOT NULL,
+  equipe_id INTEGER REFERENCES catraca.equipe(id),
+  alterado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  alterado_por TEXT NOT NULL,
+  PRIMARY KEY (device_id, person_id, desde)
+);
