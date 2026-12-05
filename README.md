@@ -85,3 +85,13 @@ Requer `TOKEN_DIARIO` no `.env` (gerado no sistema do Diário em Cadastros > Emp
 A sincronização roda pelo cron do servidor (`CRON_SCHEDULE_DIARIO`, padrão 21:00) e é incremental: baixa só o que é novo ou mudou.
 Primeira carga (~20 min por causa do limite de 150 req/min): `docker compose exec app node scripts/sync-diario-local.mjs`
 ou, no desenvolvimento, `npm run sync:diario`. A aba **Dados Diário** consulta o banco; os indicadores estão na Gestão à Vista.
+
+## Catracas (Autodoc)
+
+O app coleta as catracas da Autodoc (CatracaView/GD4) para o schema `catraca` do Postgres, só lendo.
+Requer `AUTODOC_USUARIO`/`AUTODOC_SENHA` no ambiente: é a conta do usuário no Autodoc. Uma senha com `#` vai entre aspas simples no `.env`.
+A coleta roda pelo cron do servidor (`CRON_SCHEDULE_CATRACA`, padrão 09:30 e 17:30 de Brasília) e busca sempre ontem e hoje.
+Primeira carga, com o histórico que a API ainda guarda (cerca de 2,5 min):
+`docker compose exec app node scripts/sync-catraca-local.mjs --de 2026-11-01`
+Catracas instaladas com entrada e saída trocadas são corrigidas na leitura por `CATRACA_SENTIDO_INVERTIDO` (veja `.env.example`).
+Design: `docs/superpowers/specs/2026-12-02-catraca-coleta-design.md` e `...-catraca-painel-design.md`.
