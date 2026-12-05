@@ -798,3 +798,103 @@ ALTER TABLE curva_parametros_obra ADD COLUMN IF NOT EXISTS niveis1_excluidos TEX
 
 -- Nome da etapa (descrição da linha N4 da planilha do custo projetado); nulo nas importações antigas.
 ALTER TABLE custo_projetado_itens ADD COLUMN IF NOT EXISTS nome_etapa TEXT;
+
+-- Catracas (CatracaView/GD4 da Autodoc): schema de dono exclusivo da coleta (server/catraca-sync.js). Somente leitura na origem.
+-- IDs vindos da API ficam como TEXT (formato não documentado); employee_id é o id do colaborador no GD4.
+CREATE SCHEMA IF NOT EXISTS catraca;
+
+CREATE TABLE IF NOT EXISTS catraca.carga (
+  id SERIAL PRIMARY KEY,
+  iniciada_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finalizada_em TIMESTAMPTZ,
+  status TEXT NOT NULL DEFAULT 'executando',
+  catracas INTEGER NOT NULL DEFAULT 0,
+  passagens_novas INTEGER NOT NULL DEFAULT 0,
+  pessoas INTEGER NOT NULL DEFAULT 0,
+  colaboradores INTEGER NOT NULL DEFAULT 0,
+  erros JSONB NOT NULL DEFAULT '[]'::jsonb
+);
+
+CREATE TABLE IF NOT EXISTS catraca.catraca (
+  device_id TEXT PRIMARY KEY,
+  device_project_id TEXT,
+  patrimonio TEXT,
+  mac TEXT,
+  ip TEXT,
+  tipo INTEGER,
+  project_id TEXT,
+  obra_nome TEXT,
+  customer_id TEXT,
+  customer_nome TEXT,
+  cidade TEXT,
+  uf TEXT,
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  raw JSONB
+);
+
+CREATE TABLE IF NOT EXISTS catraca.catraca_dia (
+  device_id TEXT NOT NULL,
+  data DATE NOT NULL,
+  online BOOLEAN,
+  device_status TEXT,
+  ultimo_contato_em TIMESTAMPTZ,
+  disponibilidade_pct NUMERIC,
+  fora_horario BOOLEAN,
+  entradas_api INTEGER,
+  saidas_api INTEGER,
+  bloqueios_api INTEGER,
+  coletado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (device_id, data)
+);
+
+CREATE TABLE IF NOT EXISTS catraca.passagem (
+  id TEXT PRIMARY KEY,
+  device_id TEXT NOT NULL,
+  project_id TEXT,
+  log_id TEXT,
+  entity_id TEXT,
+  person_id TEXT,
+  pessoa_nome TEXT,
+  pessoa_tipo TEXT,
+  evento INTEGER,
+  portal_id TEXT,
+  sentido TEXT,
+  ocorrida_em TIMESTAMPTZ NOT NULL,
+  coletado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  raw JSONB
+);
+CREATE INDEX IF NOT EXISTS idx_catraca_passagem_device_data ON catraca.passagem (device_id, ocorrida_em);
+CREATE INDEX IF NOT EXISTS idx_catraca_passagem_pessoa_data ON catraca.passagem (person_id, ocorrida_em);
+
+CREATE TABLE IF NOT EXISTS catraca.pessoa_catraca (
+  device_id TEXT NOT NULL,
+  person_id TEXT NOT NULL,
+  nome TEXT,
+  tipo INTEGER,
+  employee_id BIGINT,
+  person_device_id TEXT,
+  bloqueado BOOLEAN,
+  tem_foto BOOLEAN,
+  status TEXT,
+  registro_sincronizado_em TIMESTAMPTZ,
+  registro_tentativas INTEGER,
+  foto_sincronizada_em TIMESTAMPTZ,
+  foto_tentativas INTEGER,
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (device_id, person_id)
+);
+
+-- Sem CPF ou outro documento pessoal (decisão do design).
+CREATE TABLE IF NOT EXISTS catraca.colaborador (
+  employee_id BIGINT PRIMARY KEY,
+  nome TEXT,
+  empreiteira TEXT,
+  funcao TEXT,
+  cbo TEXT,
+  status TEXT,
+  ativo BOOLEAN,
+  facial BOOLEAN,
+  obras_vinculadas TEXT,
+  registro TEXT,
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
