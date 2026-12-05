@@ -1,6 +1,7 @@
 // Agregação pura do painel "Dados catracas": cartões por obra, pessoas do dia e empreiteiras.
 // Só colaboradores (EMPLOYEE) entram nas horas e contagens; usuários e visitantes contam à parte (decisão do usuário).
 import { calcularJornadas, diaFechado } from './catraca-horas.js'
+import { SEM_EQUIPE, agruparPorEmpreiteiraFuncao, agruparPorEquipe, mapaEquipesNoDia } from './catraca-equipes.js'
 
 export const SEM_CADASTRO = 'Sem cadastro no GD4'
 
@@ -42,7 +43,7 @@ function distintosComEntrada(passagens, tipo) {
   return (device) => porCatraca.get(device)?.size ?? 0
 }
 
-export function montarPainel({ dia, hoje, ultimaColeta, catracas, passagens: brutas, pessoas, inversoes = new Map() }) {
+export function montarPainel({ dia, hoje, ultimaColeta, catracas, passagens: brutas, pessoas, inversoes = new Map(), listaEquipes = [], historico = [] }) {
   const fechado = diaFechado(dia, { hoje, ultimaColeta })
   const passagens = aplicarInversao(brutas, new Map(catracas.map((c) => [c.device_id, c.patrimonio])), inversoes)
   const obraDe = new Map(catracas.map((c) => [c.device_id, c.obra_nome]))
@@ -50,9 +51,18 @@ export function montarPainel({ dia, hoje, ultimaColeta, catracas, passagens: bru
   const nomeNaPassagem = new Map()
   for (const p of passagens) if (p.pessoa_nome && !nomeNaPassagem.has(chave(p.device_id, p.person_id))) nomeNaPassagem.set(chave(p.device_id, p.person_id), p.pessoa_nome)
 
+  const equipePorId = new Map(listaEquipes.map((e) => [Number(e.id), e]))
+  // Pessoa é (device_id, person_id): o histórico de outra catraca não classifica.
+  const equipesPorCatraca = new Map()
+  const equipeDaPessoa = (device, pessoa) => {
+    if (!equipesPorCatraca.has(device)) equipesPorCatraca.set(device, mapaEquipesNoDia(historico.filter((l) => l.device_id === device), dia))
+    return equipePorId.get(Number(equipesPorCatraca.get(device).get(pessoa))) ?? null
+  }
+
   const colaboradores = passagens.filter((p) => p.pessoa_tipo === 'EMPLOYEE')
   const linhasPessoas = calcularJornadas(colaboradores, { dia, fechado, ultimaColeta }).map((j) => {
     const cad = cadastro.get(chave(j.device_id, j.person_id))
+    const equipe = equipeDaPessoa(j.device_id, j.person_id)
     return {
       device_id: j.device_id,
       obra: obraDe.get(j.device_id) ?? null,
@@ -60,6 +70,9 @@ export function montarPainel({ dia, hoje, ultimaColeta, catracas, passagens: bru
       nome: nomeNaPassagem.get(chave(j.device_id, j.person_id)) ?? cad?.nome ?? null,
       empreiteira: cad?.empreiteira || SEM_CADASTRO,
       funcao: cad?.funcao ?? null,
+      equipe_id: equipe ? Number(equipe.id) : null,
+      equipe: equipe?.nome ?? SEM_EQUIPE,
+      servico: equipe?.servico_nome ?? null,
       primeira_entrada: j.primeira_entrada,
       ultima_saida: j.ultima_saida,
       pares: j.pares,
@@ -115,6 +128,8 @@ export function montarPainel({ dia, hoje, ultimaColeta, catracas, passagens: bru
     cartoes,
     pessoas: linhasPessoas,
     empreiteiras,
+    empreiteira_funcao: agruparPorEmpreiteiraFuncao(linhasPessoas),
+    equipes: agruparPorEquipe(linhasPessoas),
     catracas: catracas.map((c) => ({ ...c, obra: c.obra_nome })),
   }
 }
