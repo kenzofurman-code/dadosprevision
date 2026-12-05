@@ -48,3 +48,22 @@ export const catracaApi = {
     return obter<PaginaCatraca>(`/api/catraca/data?${q}`)
   },
 }
+
+export interface ConfigObra {
+  projeto_id: string | null
+  projetos: { id: string; nome: string }[]
+  link: string | null
+}
+
+async function enviar<T>(url: string, corpo: unknown): Promise<T> {
+  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(json.error || `Erro ${res.status}`)
+  return json as T
+}
+
+export const obraApi = {
+  config: (obra: string) => obter<ConfigObra>(`/api/catraca/obra-config?obra=${encodeURIComponent(obra)}`),
+  ligarProjeto: (obra: string, projetoId: string | null) => enviar<object>('/api/catraca/obra-config', { obra, projeto_id: projetoId }),
+  novoLink: (obra: string) => enviar<{ link: string }>('/api/catraca/obra-config/novo-link', { obra }),
+}

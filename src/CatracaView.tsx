@@ -11,6 +11,7 @@ import { MegaColumnModal } from './components/mega/MegaColumnModal'
 import type { MegaColumnDef } from './components/mega/mega-columns'
 import { catracaApi, type ResumoCatraca, type TabelaCatraca } from './components/catraca/catraca-api'
 import { COLUNAS_CATRACA } from './components/catraca/catraca-columns'
+import { CatracaObraConfig } from './components/catraca/CatracaObraConfig'
 import { CatracaCartoes } from './components/catraca/CatracaCartoes'
 import { fmtDataHoraBrasilia, fmtHoras } from './components/catraca/horas-formato'
 import { fmtInteiro, fmtNumero, hoje, somarDias } from './components/diario/formatos'
@@ -207,6 +208,8 @@ export function CatracaView() {
       ) : resumo ? (
         <CatracaCartoes cartoes={resumo.cartoes} fechado={resumo.fechado} selecionada={obra} onSelecionar={(d) => { setObra(d); setPagina(0) }} />
       ) : null}
+
+      {obra && <CatracaObraConfig obra={obra} />}
 
       <div className="mega-navigation-bar">
         <div className="mega-tabs">
