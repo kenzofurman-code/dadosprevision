@@ -2,6 +2,7 @@
 import { query } from './db.js'
 import { diaBrasilia } from './catraca-janela.js'
 import { aplicarInversao, lerInversoes, montarPainel } from './catraca-painel.js'
+import { repoEquipes } from './catraca-equipes-db.js'
 
 const DIA_MS = 24 * 60 * 60 * 1000
 const erro400 = (msg) => Object.assign(new Error(msg), { status: 400 })
@@ -60,9 +61,9 @@ export function paginarEmMemoria(linhas, { search = '', campos = [], page = 0, p
   return { records, total: filtradas.length, page: pagina, pageSize: tamanho, hasMore: (pagina + 1) * tamanho < filtradas.length }
 }
 
-async function carregarDia(dia) {
+export async function carregarDia(dia) {
   const [inicio, fim] = intervaloDoDia(dia)
-  const [catracas, passagens, cargas] = await Promise.all([
+  const [catracas, passagens, cargas, historico, listaEquipes] = await Promise.all([
     query(
       `SELECT c.device_id, c.obra_nome, c.patrimonio, d.online, d.ultimo_contato_em, d.disponibilidade_pct
          FROM catraca.catraca c LEFT JOIN catraca.catraca_dia d ON d.device_id = c.device_id AND d.data = $1`,
@@ -78,6 +79,8 @@ async function carregarDia(dia) {
                  FROM catraca.carga ORDER BY id DESC LIMIT 1) x) AS ultima_carga,
               (SELECT max(finalizada_em) FROM catraca.carga WHERE status IN ('ok', 'parcial')) AS ultima_coleta`,
     ),
+    repoEquipes.historico(null),
+    repoEquipes.listarEquipesTodas(),
   ])
   const ids = [...new Set(passagens.rows.map((p) => p.person_id).filter(Boolean))]
   const pessoas = ids.length
@@ -93,6 +96,7 @@ async function carregarDia(dia) {
     dia, hoje: diaBrasilia(new Date()), ultimaColeta: ultimaColeta ?? null,
     catracas: catracas.rows, passagens: passagens.rows, pessoas,
     inversoes: lerInversoes(process.env.CATRACA_SENTIDO_INVERTIDO),
+    historico, listaEquipes,
   })
   return { ...painel, ultimaCarga: ultimaCarga ?? null }
 }
@@ -103,8 +107,10 @@ export async function resumoCatraca(dia) {
 }
 
 const EM_MEMORIA = {
-  pessoas: ['nome', 'empreiteira', 'funcao', 'obra'],
+  pessoas: ['nome', 'empreiteira', 'funcao', 'equipe', 'obra'],
   empreiteiras: ['empreiteira', 'obra'],
+  empreiteira_funcao: ['empreiteira', 'funcao', 'obra'],
+  equipes: ['equipe', 'servico', 'obra'],
   catracas: ['obra', 'patrimonio'],
 }
 

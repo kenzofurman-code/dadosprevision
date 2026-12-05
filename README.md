@@ -95,3 +95,13 @@ Primeira carga, com o histórico que a API ainda guarda (cerca de 2,5 min):
 `docker compose exec app node scripts/sync-catraca-local.mjs --de 2026-11-01`
 Catracas instaladas com entrada e saída trocadas são corrigidas na leitura por `CATRACA_SENTIDO_INVERTIDO` (veja `.env.example`).
 Design: `docs/superpowers/specs/2026-12-02-catraca-coleta-design.md` e `...-catraca-painel-design.md`.
+
+### Equipes e tela do mestre
+
+Cada obra tem um link do mestre, que abre no celular uma tela para colocar as pessoas que passaram na catraca em equipes (uma equipe é ligada, opcionalmente, a um serviço da Prevision).
+- A pessoa fica na equipe até alguém mudar. A primeira classificação vale desde o primeiro dia em que ela passou na catraca, então classificar com atraso não perde horas; uma mudança vale a partir do dia que o mestre está olhando.
+- O link abre no dia atual e mostra os dias recentes (14) com gente sem equipe.
+- No painel "Dados catracas", selecione a obra para ligar o projeto da Prevision e copiar, abrir ou trocar o link. Gerar um link novo derruba o antigo.
+- Requer `EQUIPES_SEGREDO` (texto longo e aleatório) no ambiente; sem ele a tela do mestre fica desativada. Trocar o valor derruba os links de todas as obras.
+- As abas "Empreiteira × função" e "Equipes" do painel mostram as horas do dia agrupadas.
+Design: `docs/superpowers/specs/2026-12-05-catraca-equipes-design.md`.

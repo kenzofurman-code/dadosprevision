@@ -48,7 +48,9 @@ import { executarSincronizacaoDiario } from './diario-sync.js'
 import { criarClienteCatraca } from './catraca-client.js'
 import { executarSincronizacaoCatraca } from './catraca-sync.js'
 import { repoCatraca } from './catraca-db.js'
-import { resumoCatraca, dadosCatraca, validarDiaPainel } from './catraca-painel-db.js'
+import { resumoCatraca, dadosCatraca, validarDiaPainel, carregarDia } from './catraca-painel-db.js'
+import { repoEquipes } from './catraca-equipes-db.js'
+import { criarMestre, caminhoParaLog } from './catraca-mestre.js'
 import { validarData } from './diario-consulta.js'
 
 dotenv.config()
@@ -329,7 +331,7 @@ const rota = (fn) => async (req, res) => {
   try {
     res.json({ ok: true, ...(await fn(req, res)) })
   } catch (err) {
-    if (!err.status) console.error(`Erro em ${req.method} ${req.path}:`, err)
+    if (!err.status) console.error(`Erro em ${req.method} ${caminhoParaLog(req.path)}:`, err)
     res.status(err.status || 500).json({ error: err.message || 'Erro na Gestão de Contratações' })
   }
 }
@@ -470,6 +472,32 @@ app.get('/api/catraca/data', rota((req) => {
     pageSize: Number(req.query.limit) || 50,
   })
 }))
+
+// Equipes das catracas: tela do mestre (link fixo por obra) e configuração da obra no painel.
+const mestre = criarMestre({ segredo: process.env.EQUIPES_SEGREDO, repo: repoEquipes, carregarDia })
+const exigirObra = (valor) => {
+  const obra = texto(valor)
+  if (!obra) throw Object.assign(new Error('Parâmetro obra é obrigatório.'), { status: 400 })
+  return obra
+}
+app.get('/api/mestre/:device/:chave/dia', rota((req) => mestre.dia(req.params.device, req.params.chave, req.query.dia)))
+app.post('/api/mestre/:device/:chave/equipes', rota((req) => mestre.criarEquipe(req.params.device, req.params.chave, req.body)))
+app.post('/api/mestre/:device/:chave/atribuir', rota((req) => mestre.atribuir(req.params.device, req.params.chave, req.body)))
+app.post('/api/mestre/:device/:chave/equipes/:id/arquivar', rota((req) => mestre.arquivar(req.params.device, req.params.chave, req.params.id)))
+app.get('/api/catraca/obra-config', rota(async (req) => {
+  const obra = exigirObra(req.query.obra)
+  const config = await repoEquipes.obraConfig(obra)
+  if (!config) throw Object.assign(new Error('Obra não encontrada.'), { status: 404 })
+  const [projetos, { caminho }] = await Promise.all([repoEquipes.projetosPrevision(), mestre.linkDaObra(obra)])
+  return { projeto_id: config.projeto_id, projetos, link: caminho }
+}))
+app.post('/api/catraca/obra-config', rota(async (req) => {
+  const obra = exigirObra(req.body?.obra)
+  if (!(await repoEquipes.obraConfig(obra))) throw Object.assign(new Error('Obra não encontrada.'), { status: 404 })
+  await repoEquipes.ligarProjeto(obra, texto(req.body?.projeto_id) || null)
+  return {}
+}))
+app.post('/api/catraca/obra-config/novo-link', rota(async (req) => ({ link: (await mestre.novoLink(exigirObra(req.body?.obra))).caminho })))
 
 // Sync endpoint
 app.post('/api/sync-prevision', async (req, res) => {

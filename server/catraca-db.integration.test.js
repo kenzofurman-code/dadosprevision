@@ -2,6 +2,7 @@ import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import pool, { initDb, query } from './db.js'
 import { repoCatraca } from './catraca-db.js'
+import { repoEquipes } from './catraca-equipes-db.js'
 import { resumoCatraca, dadosCatraca } from './catraca-painel-db.js'
 import { mapearCatraca, mapearCatracaDia, mapearPassagem, mapearPessoa } from './catraca-map.js'
 
@@ -24,7 +25,7 @@ const log = (id, extra = {}) => ({
 
 test('grava carga, catraca, dia, passagens, pessoas e colaboradores (SQL real)', opcoes, async () => {
   await initDb()
-  for (const t of ['passagem', 'pessoa_catraca', 'catraca_dia', 'catraca', 'colaborador', 'carga']) await query(`DELETE FROM catraca.${t}`)
+  for (const t of ['equipe_membro', 'equipe', 'obra_config', 'passagem', 'pessoa_catraca', 'catraca_dia', 'catraca', 'colaborador', 'carga']) await query(`DELETE FROM catraca.${t}`)
 
   const id = await repoCatraca.iniciarCarga()
   await repoCatraca.salvarCatraca(mapearCatraca(device))
@@ -79,4 +80,71 @@ test('resumoCatraca e dadosCatraca leem o dia gravado', opcoes, async () => {
   const passagens = await dadosCatraca('passagens', { dia: '2026-12-02', search: 'fulano' })
   assert.ok(passagens.total >= 1)
   await assert.rejects(() => dadosCatraca('xyz', { dia: '2026-12-02' }), (err) => err.status === 400)
+})
+
+// ---- Equipes (repositório) ----
+const erro400 = (err) => err.status === 400
+
+test('obraConfig e versão do link', opcoes, async () => {
+  await query('DELETE FROM catraca.equipe_membro')
+  await query('DELETE FROM catraca.equipe')
+  await query('DELETE FROM catraca.obra_config')
+  assert.deepEqual(await repoEquipes.obraConfig('teste-d1'), { device_id: 'teste-d1', obra_nome: 'Obra', projeto_id: null, link_versao: 1 })
+  assert.equal(await repoEquipes.novaVersaoLink('teste-d1'), 2)
+  assert.equal(await repoEquipes.novaVersaoLink('teste-d1'), 3)
+  assert.equal(await repoEquipes.obraConfig('nao-existe'), null)
+})
+
+test('criar equipe valida o nome', opcoes, async () => {
+  const e = await repoEquipes.criarEquipe('teste-d1', { nome: ' Alvenaria ' })
+  assert.equal(e.nome, 'Alvenaria')
+  await assert.rejects(() => repoEquipes.criarEquipe('teste-d1', { nome: '  ' }), erro400)
+})
+
+test('atribuir: primeira retroage, depois vale do dia olhado, mudanças futuras ficam', opcoes, async () => {
+  const [a] = await repoEquipes.listarEquipes('teste-d1')
+  const b = await repoEquipes.criarEquipe('teste-d1', { nome: 'Emboço' })
+  const c = await repoEquipes.criarEquipe('teste-d1', { nome: 'Reboco' })
+  const base = { deviceId: 'teste-d1', personId: 'teste-pe1', por: 'mestre' }
+  assert.deepEqual(await repoEquipes.atribuir({ ...base, equipeId: a.id, dia: '2026-12-05' }), { desde: '2026-12-02' })
+  await repoEquipes.atribuir({ ...base, equipeId: b.id, dia: '2026-12-10' })
+  await repoEquipes.atribuir({ ...base, equipeId: c.id, dia: '2026-12-06' })
+  const h = await repoEquipes.historico('teste-d1')
+  assert.deepEqual(h.map((l) => [l.desde, l.equipe_id]), [['2026-12-02', a.id], ['2026-12-06', c.id], ['2026-12-10', b.id]])
+})
+
+test('atribuir recusa equipe de outra obra e pessoa que não passou', opcoes, async () => {
+  const outra = await repoEquipes.criarEquipe('teste-d2', { nome: 'Outra' })
+  const antes = await repoEquipes.historico('teste-d1')
+  await assert.rejects(() => repoEquipes.atribuir({ deviceId: 'teste-d1', personId: 'teste-pe1', equipeId: outra.id, dia: '2026-12-11', por: 'mestre' }), erro400)
+  const [a] = await repoEquipes.listarEquipes('teste-d1')
+  await assert.rejects(() => repoEquipes.atribuir({ deviceId: 'teste-d1', personId: 'ninguem', equipeId: a.id, dia: '2026-12-11', por: 'mestre' }), erro400)
+  assert.deepEqual(await repoEquipes.historico('teste-d1'), antes)
+})
+
+test('tirar da equipe quem nunca teve não grava; pendências contam quem está sem equipe', opcoes, async () => {
+  await repoCatraca.salvarPassagens([mapearPassagem(log('teste-p9', { person_id: 'teste-pe2', created_at: '2026-12-03T12:00:00Z' }))])
+  assert.deepEqual(await repoEquipes.atribuir({ deviceId: 'teste-d1', personId: 'teste-pe2', equipeId: null, dia: '2026-12-03', por: 'mestre' }), { desde: null })
+  assert.equal((await repoEquipes.historico('teste-d1')).filter((l) => l.person_id === 'teste-pe2').length, 0)
+  assert.deepEqual(await repoEquipes.pendencias('teste-d1', '2026-12-05'), [{ dia: '2026-12-03', sem_equipe: 1 }])
+})
+
+test('arquivar tira da lista mas mantém com incluirArquivadas', opcoes, async () => {
+  const e = await repoEquipes.criarEquipe('teste-d1', { nome: 'Temporária' })
+  await repoEquipes.arquivarEquipe('teste-d1', e.id)
+  assert.ok(!(await repoEquipes.listarEquipes('teste-d1')).some((x) => x.id === e.id))
+  assert.ok((await repoEquipes.listarEquipes('teste-d1', { incluirArquivadas: true })).some((x) => x.id === e.id))
+  const outra = (await repoEquipes.listarEquipes('teste-d2'))[0]
+  await assert.rejects(() => repoEquipes.arquivarEquipe('teste-d1', outra.id), erro400)
+  await assert.rejects(() => repoEquipes.atribuir({ deviceId: 'teste-d1', personId: 'teste-pe1', equipeId: e.id, dia: '2026-12-12', por: 'mestre' }), erro400)
+})
+
+test('arquivar equipe não apaga a equipe dos dias em que a pessoa estava nela', opcoes, async () => {
+  const z = await repoEquipes.criarEquipe('teste-d1', { nome: 'Fundação' })
+  await repoEquipes.atribuir({ deviceId: 'teste-d1', personId: 'teste-pe1', equipeId: z.id, dia: '2026-12-02', por: 'mestre' })
+  await repoEquipes.arquivarEquipe('teste-d1', z.id)
+  const pessoas = await dadosCatraca('pessoas', { dia: '2026-12-02', obra: 'teste-d1' })
+  const pe1 = pessoas.records.find((r) => r.person_id === 'teste-pe1')
+  assert.equal(pe1.equipe, 'Fundação')
+  assert.equal(pe1.equipe_id, z.id)
 })

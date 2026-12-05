@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import {
   AlertCircle, AlertTriangle, Building2, ChevronLeft, ChevronRight, Download, DoorOpen, HardHat, RefreshCw, ScanLine,
-  Search, SlidersHorizontal, Users,
+  Layers, Search, SlidersHorizontal, Users, UsersRound,
 } from 'lucide-react'
 import './MegaView.css'
 import './components/diario/Diario.css'
@@ -11,6 +11,7 @@ import { MegaColumnModal } from './components/mega/MegaColumnModal'
 import type { MegaColumnDef } from './components/mega/mega-columns'
 import { catracaApi, type ResumoCatraca, type TabelaCatraca } from './components/catraca/catraca-api'
 import { COLUNAS_CATRACA } from './components/catraca/catraca-columns'
+import { CatracaObraConfig } from './components/catraca/CatracaObraConfig'
 import { CatracaCartoes } from './components/catraca/CatracaCartoes'
 import { fmtDataHoraBrasilia, fmtHoras } from './components/catraca/horas-formato'
 import { fmtInteiro, fmtNumero, hoje, somarDias } from './components/diario/formatos'
@@ -20,6 +21,8 @@ type Registro = Record<string, unknown>
 const ABAS: { chave: TabelaCatraca; rotulo: string; icone: LucideIcon }[] = [
   { chave: 'pessoas', rotulo: 'Pessoas do dia', icone: Users },
   { chave: 'empreiteiras', rotulo: 'Por empreiteira', icone: HardHat },
+  { chave: 'empreiteira_funcao', rotulo: 'Empreiteira × função', icone: Layers },
+  { chave: 'equipes', rotulo: 'Equipes', icone: UsersRound },
   { chave: 'passagens', rotulo: 'Passagens', icone: DoorOpen },
   { chave: 'catracas', rotulo: 'Catracas', icone: ScanLine },
 ]
@@ -205,6 +208,8 @@ export function CatracaView() {
       ) : resumo ? (
         <CatracaCartoes cartoes={resumo.cartoes} fechado={resumo.fechado} selecionada={obra} onSelecionar={(d) => { setObra(d); setPagina(0) }} />
       ) : null}
+
+      {obra && <CatracaObraConfig obra={obra} />}
 
       <div className="mega-navigation-bar">
         <div className="mega-tabs">
