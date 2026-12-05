@@ -47,8 +47,9 @@ async function listarEquipes(deviceId, { incluirArquivadas = false } = {}) {
   return rows
 }
 
+// Inclui arquivadas: arquivar só tira da lista de escolha; os dias em que a pessoa esteve na equipe continuam dela.
 async function listarEquipesTodas() {
-  const { rows } = await query(`SELECT ${COLUNAS_EQUIPE} FROM catraca.equipe WHERE arquivada_em IS NULL ORDER BY nome, id`)
+  const { rows } = await query(`SELECT ${COLUNAS_EQUIPE} FROM catraca.equipe ORDER BY nome, id`)
   return rows
 }
 

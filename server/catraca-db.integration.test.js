@@ -138,3 +138,13 @@ test('arquivar tira da lista mas mantém com incluirArquivadas', opcoes, async (
   await assert.rejects(() => repoEquipes.arquivarEquipe('teste-d1', outra.id), erro400)
   await assert.rejects(() => repoEquipes.atribuir({ deviceId: 'teste-d1', personId: 'teste-pe1', equipeId: e.id, dia: '2026-12-12', por: 'mestre' }), erro400)
 })
+
+test('arquivar equipe não apaga a equipe dos dias em que a pessoa estava nela', opcoes, async () => {
+  const z = await repoEquipes.criarEquipe('teste-d1', { nome: 'Fundação' })
+  await repoEquipes.atribuir({ deviceId: 'teste-d1', personId: 'teste-pe1', equipeId: z.id, dia: '2026-12-02', por: 'mestre' })
+  await repoEquipes.arquivarEquipe('teste-d1', z.id)
+  const pessoas = await dadosCatraca('pessoas', { dia: '2026-12-02', obra: 'teste-d1' })
+  const pe1 = pessoas.records.find((r) => r.person_id === 'teste-pe1')
+  assert.equal(pe1.equipe, 'Fundação')
+  assert.equal(pe1.equipe_id, z.id)
+})

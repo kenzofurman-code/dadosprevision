@@ -4,6 +4,9 @@ import { diaBrasilia } from './catraca-janela.js'
 import { validarDiaPainel } from './catraca-painel-db.js'
 import { chaveMestre, conferirChave, mapaEquipesNoDia } from './catraca-equipes.js'
 
+// Para logs: o caminho do mestre leva a chave, que é credencial e não pode ir para o log.
+export const caminhoParaLog = (caminho) => String(caminho).replace(/^(\/api\/mestre\/[^/]+\/)[^/]+/, '$1…')
+
 const erro = (status, msg) => Object.assign(new Error(msg), { status })
 
 export function criarMestre({ segredo, repo, carregarDia, agora = () => new Date() }) {

@@ -8,7 +8,6 @@ const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 const ddmm = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`
 const rotuloDia = (dia: string) => `${SEMANA[new Date(`${dia}T12:00:00Z`).getUTCDay()]} ${ddmm(dia)}`
 const somarDias = (dia: string, n: number) => new Date(Date.parse(`${dia}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
-const hojeBrasilia = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10)
 
 type Folha =
   | { tipo: 'pessoa'; pessoa: PessoaMestre }
@@ -30,7 +29,8 @@ function Pessoa({ p, onToque }: { p: PessoaMestre; onToque: () => void }) {
 
 export function MestreView({ deviceId, chave }: { deviceId: string; chave: string }) {
   const api = useMemo(() => mestreApi(deviceId, chave), [deviceId, chave])
-  const [dia, setDia] = useState(hojeBrasilia())
+  // Vazio = o servidor decide o dia de hoje (o relógio do celular pode estar adiantado ou em outro fuso).
+  const [dia, setDia] = useState('')
   const [dados, setDados] = useState<DiaMestre | null>(null)
   const [erro, setErro] = useState<ErroMestre | Error | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -71,6 +71,9 @@ export function MestreView({ deviceId, chave }: { deviceId: string; chave: strin
   if (!dados) return <div className="mst mst-cheio">Carregando…</div>
 
   const semEquipe = dados.pessoas.filter((p) => p.equipe_id == null)
+  const ativas = new Set(dados.equipes.map((e) => e.id))
+  const emArquivada = dados.pessoas.filter((p) => p.equipe_id != null && !ativas.has(p.equipe_id))
+  const diaAtual = dados.dia
   const daEquipe = (id: number) => dados.pessoas.filter((p) => p.equipe_id === id)
 
   function sugestaoPara(base: PessoaMestre | null, equipeId: number, nomeEquipe: string): Folha | null {
@@ -95,13 +98,13 @@ export function MestreView({ deviceId, chave }: { deviceId: string; chave: strin
     setAviso(null)
     try {
       const { equipe } = await api.criarEquipe(nome, servicoNova || null)
-      if (base) await api.atribuir(base.person_id, equipe.id, dia)
+      if (base) await api.atribuir(base.person_id, equipe.id, diaAtual)
       setNomeNova('')
       setServicoNova('')
       const sugestao = sugestaoPara(base, equipe.id, equipe.nome)
       const restantes = sugestao && sugestao.tipo === 'sugestao' ? sugestao.pessoas.filter((p) => p.person_id !== base?.person_id) : []
       setFolha(sugestao && sugestao.tipo === 'sugestao' && restantes.length ? { ...sugestao, pessoas: restantes } : null)
-      await carregar(dia)
+      await carregar(diaAtual)
     } catch (e) {
       setAviso((e as Error).message)
     } finally {
@@ -116,10 +119,10 @@ export function MestreView({ deviceId, chave }: { deviceId: string; chave: strin
       <header className="mst-topo">
         <div className="mst-obra">{dados.obra.nome ?? dados.obra.device_id}</div>
         <div className="mst-nav">
-          <button type="button" aria-label="Dia anterior" onClick={() => setDia(somarDias(dia, -1))}>‹</button>
+          <button type="button" aria-label="Dia anterior" onClick={() => setDia(somarDias(diaAtual, -1))}>‹</button>
           <span className="mst-dia">{rotuloDia(dados.dia)}</span>
-          <button type="button" aria-label="Próximo dia" disabled={dia >= dados.hoje} onClick={() => setDia(somarDias(dia, 1))}>›</button>
-          <button type="button" className="mst-hoje" disabled={dia === dados.hoje} onClick={() => setDia(dados.hoje)}>hoje</button>
+          <button type="button" aria-label="Próximo dia" disabled={diaAtual >= dados.hoje} onClick={() => setDia(somarDias(diaAtual, 1))}>›</button>
+          <button type="button" className="mst-hoje" disabled={diaAtual === dados.hoje} onClick={() => setDia(dados.hoje)}>hoje</button>
         </div>
       </header>
 
@@ -128,7 +131,7 @@ export function MestreView({ deviceId, chave }: { deviceId: string; chave: strin
           ⚠ {dados.pendencias.length} {dados.pendencias.length === 1 ? 'dia' : 'dias'} com gente sem equipe:
           <div className="mst-pend-lista">
             {dados.pendencias.map((p) => (
-              <button key={p.dia} type="button" className={p.dia === dia ? 'ativo' : ''} onClick={() => setDia(p.dia)}>{ddmm(p.dia)} ({p.sem_equipe})</button>
+              <button key={p.dia} type="button" className={p.dia === diaAtual ? 'ativo' : ''} onClick={() => setDia(p.dia)}>{ddmm(p.dia)} ({p.sem_equipe})</button>
             ))}
           </div>
         </div>
@@ -165,6 +168,13 @@ export function MestreView({ deviceId, chave }: { deviceId: string; chave: strin
         )
       })}
 
+      {emArquivada.length > 0 && (
+        <section className="mst-bloco">
+          <h2>Em equipe arquivada ({emArquivada.length})</h2>
+          {emArquivada.map((p) => <Pessoa key={p.person_id} p={p} onToque={() => setFolha({ tipo: 'pessoa', pessoa: p })} />)}
+        </section>
+      )}
+
       <button type="button" className="mst-nova" onClick={() => setFolha({ tipo: 'nova', base: null })}>+ Nova equipe</button>
 
       {folha && (
@@ -176,13 +186,13 @@ export function MestreView({ deviceId, chave }: { deviceId: string; chave: strin
                 <p className="mst-folha-info">{folha.pessoa.funcao ?? 'Sem função'} · {folha.pessoa.empreiteira}</p>
                 {dados.equipes.map((e) => (
                   <button key={e.id} type="button" className={`mst-opcao ${folha.pessoa.equipe_id === e.id ? 'atual' : ''}`} disabled={ocupado}
-                    onClick={() => agir(() => api.atribuir(folha.pessoa.person_id, e.id, dia)).then(() => setFolha(null))}>
+                    onClick={() => agir(() => api.atribuir(folha.pessoa.person_id, e.id, diaAtual)).then(() => setFolha(null))}>
                     {e.nome}{e.servico_nome ? ` · ${e.servico_nome}` : ''}
                   </button>
                 ))}
                 {folha.pessoa.equipe_id != null && (
                   <button type="button" className="mst-opcao mst-tirar" disabled={ocupado}
-                    onClick={() => agir(() => api.atribuir(folha.pessoa.person_id, null, dia)).then(() => setFolha(null))}>
+                    onClick={() => agir(() => api.atribuir(folha.pessoa.person_id, null, diaAtual)).then(() => setFolha(null))}>
                     Tirar da equipe
                   </button>
                 )}
@@ -208,7 +218,7 @@ export function MestreView({ deviceId, chave }: { deviceId: string; chave: strin
                 <h3>Equipe "{folha.nomeEquipe}" criada</h3>
                 <p className="mst-folha-info">{folha.pessoas.map((p) => p.nome).join(', ')}</p>
                 <button type="button" className="mst-primario" disabled={ocupado}
-                  onClick={() => agir(async () => { for (const p of folha.pessoas) await api.atribuir(p.person_id, folha.equipeId, dia) }).then(() => setFolha(null))}>
+                  onClick={() => agir(async () => { for (const p of folha.pessoas) await api.atribuir(p.person_id, folha.equipeId, diaAtual) }).then(() => setFolha(null))}>
                   {rotuloSugestao(folha.pessoas.length, folha.funcao, folha.empreiteira)}
                 </button>
                 <button type="button" className="mst-opcao" onClick={() => setFolha(null)}>Agora não</button>

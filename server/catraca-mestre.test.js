@@ -85,3 +85,9 @@ test('atribuir repassa por mestre e o dia validado; criar e arquivar ficam na ob
   await mestre.arquivar('d1', chave, '7')
   assert.deepEqual(chamadas.at(-1), ['arquivar', 'd1', '7'])
 })
+
+test('caminhoParaLog esconde a chave do mestre', async () => {
+  const { caminhoParaLog } = await import('./catraca-mestre.js')
+  assert.equal(caminhoParaLog('/api/mestre/d1/AbC123_-xyz/dia'), '/api/mestre/d1/…/dia')
+  assert.equal(caminhoParaLog('/api/catraca/resumo'), '/api/catraca/resumo')
+})

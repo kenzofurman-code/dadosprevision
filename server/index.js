@@ -50,7 +50,7 @@ import { executarSincronizacaoCatraca } from './catraca-sync.js'
 import { repoCatraca } from './catraca-db.js'
 import { resumoCatraca, dadosCatraca, validarDiaPainel, carregarDia } from './catraca-painel-db.js'
 import { repoEquipes } from './catraca-equipes-db.js'
-import { criarMestre } from './catraca-mestre.js'
+import { criarMestre, caminhoParaLog } from './catraca-mestre.js'
 import { validarData } from './diario-consulta.js'
 
 dotenv.config()
@@ -331,7 +331,7 @@ const rota = (fn) => async (req, res) => {
   try {
     res.json({ ok: true, ...(await fn(req, res)) })
   } catch (err) {
-    if (!err.status) console.error(`Erro em ${req.method} ${req.path}:`, err)
+    if (!err.status) console.error(`Erro em ${req.method} ${caminhoParaLog(req.path)}:`, err)
     res.status(err.status || 500).json({ error: err.message || 'Erro na Gestão de Contratações' })
   }
 }
