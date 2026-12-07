@@ -148,3 +148,30 @@ test('arquivar equipe não apaga a equipe dos dias em que a pessoa estava nela',
   assert.equal(pe1.equipe, 'Fundação')
   assert.equal(pe1.equipe_id, z.id)
 })
+
+// ---- Serviços como destino (tela do mestre por serviço) ----
+test('serviços do projeto trazem as datas; equipeDoServico cria uma vez e reaproveita', opcoes, async () => {
+  await query("DELETE FROM projetos WHERE id_prevision IN ('teste-proj', 'teste-proj2')")
+  await query("INSERT INTO projetos (id_prevision, nome_projeto) VALUES ('teste-proj', 'Projeto teste'), ('teste-proj2', 'Outro projeto')")
+  await query(`INSERT INTO servicos (projeto_id, id_prevision, nome, posicao, data_inicio, data_fim)
+    VALUES ('teste-proj', 'teste-s1', 'Estrutura', 1, '2026-11-01', '2026-12-20'), ('teste-proj2', 'teste-s9', 'Alheio', 1, NULL, NULL)`)
+  await repoEquipes.ligarProjeto('teste-d1', 'teste-proj')
+  assert.deepEqual(await repoEquipes.servicosDoProjeto('teste-proj'),
+    [{ id: 'teste-s1', nome: 'Estrutura', data_inicio: '2026-11-01', data_fim: '2026-12-20' }])
+
+  const e1 = await repoEquipes.equipeDoServico('teste-d1', 'teste-s1')
+  assert.equal(e1.nome, 'Estrutura')
+  assert.equal(e1.servico_id, 'teste-s1')
+  const e2 = await repoEquipes.equipeDoServico('teste-d1', 'teste-s1')
+  assert.equal(e2.id, e1.id)
+  await assert.rejects(() => repoEquipes.equipeDoServico('teste-d1', 'teste-s9'), erro400)
+  await assert.rejects(() => repoEquipes.equipeDoServico('teste-d1', ''), erro400)
+})
+
+test('equipeDoServico reaproveita equipe já ligada ao serviço e ignora a arquivada', opcoes, async () => {
+  const antiga = (await repoEquipes.listarEquipes('teste-d1')).find((e) => e.servico_id === 'teste-s1')
+  await repoEquipes.arquivarEquipe('teste-d1', antiga.id)
+  const nova = await repoEquipes.equipeDoServico('teste-d1', 'teste-s1')
+  assert.notEqual(nova.id, antiga.id)
+  assert.equal((await repoEquipes.equipeDoServico('teste-d1', 'teste-s1')).id, nova.id)
+})

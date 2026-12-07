@@ -22,7 +22,7 @@ const ABAS: { chave: TabelaCatraca; rotulo: string; icone: LucideIcon }[] = [
   { chave: 'pessoas', rotulo: 'Pessoas do dia', icone: Users },
   { chave: 'empreiteiras', rotulo: 'Por empreiteira', icone: HardHat },
   { chave: 'empreiteira_funcao', rotulo: 'Empreiteira × função', icone: Layers },
-  { chave: 'equipes', rotulo: 'Equipes', icone: UsersRound },
+  { chave: 'equipes', rotulo: 'Serviços', icone: UsersRound },
   { chave: 'passagens', rotulo: 'Passagens', icone: DoorOpen },
   { chave: 'catracas', rotulo: 'Catracas', icone: ScanLine },
 ]

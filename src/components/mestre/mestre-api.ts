@@ -25,8 +25,18 @@ export interface DiaMestre {
   pendencias: { dia: string; sem_equipe: number }[]
   pessoas: PessoaMestre[]
   equipes: EquipeMestre[]
-  servicos: { id: string; nome: string }[]
+  servicos: ServicoMestre[]
 }
+
+export interface ServicoMestre {
+  id: string
+  nome: string
+  data_inicio: string | null
+  data_fim: string | null
+}
+
+// Para onde mover: um serviço (macroetapa da Prevision), uma equipe livre (fora da EAP) ou nenhum (sem serviço).
+export type Destino = { servicoId: string } | { equipeId: number } | null
 
 export class ErroMestre extends Error {
   status: number
@@ -53,8 +63,12 @@ export function mestreApi(deviceId: string, chave: string) {
     dia: (dia: string) => chamar<DiaMestre>(`${base}/dia?dia=${encodeURIComponent(dia)}`),
     criarEquipe: (nome: string, servicoId: string | null) =>
       chamar<{ equipe: EquipeMestre }>(`${base}/equipes`, { nome, servico_id: servicoId }),
-    atribuir: (personId: string, equipeId: number | null, dia: string) =>
-      chamar<{ desde: string | null }>(`${base}/atribuir`, { person_id: personId, equipe_id: equipeId, dia }),
+    atribuir: (personId: string, destino: Destino, dia: string) =>
+      chamar<{ desde: string | null }>(`${base}/atribuir`, {
+        person_id: personId,
+        dia,
+        ...(destino && 'servicoId' in destino ? { servico_id: destino.servicoId } : { equipe_id: destino?.equipeId ?? null }),
+      }),
     arquivar: (equipeId: number) => chamar<object>(`${base}/equipes/${equipeId}/arquivar`, {}),
   }
 }

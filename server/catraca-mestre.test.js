@@ -17,6 +17,7 @@ function montar({ segredo = SEGREDO } = {}) {
     async atribuir(a) { chamadas.push(['atribuir', a]); return { desde: a.dia } },
     async criarEquipe(d, c) { chamadas.push(['criarEquipe', d, c]); return { id: 9, ...c } },
     async arquivarEquipe(d, id) { chamadas.push(['arquivar', d, id]) },
+    async equipeDoServico(d, s) { chamadas.push(['equipeDoServico', d, s]); return { id: 70, nome: 'Alvenaria', servico_id: s } },
   }
   const carregarDia = async (dia) => ({
     fechado: false,
@@ -90,4 +91,11 @@ test('caminhoParaLog esconde a chave do mestre', async () => {
   const { caminhoParaLog } = await import('./catraca-mestre.js')
   assert.equal(caminhoParaLog('/api/mestre/d1/AbC123_-xyz/dia'), '/api/mestre/d1/…/dia')
   assert.equal(caminhoParaLog('/api/catraca/resumo'), '/api/catraca/resumo')
+})
+
+test('atribuir por serviço resolve a equipe do serviço na obra do link', async () => {
+  const { mestre, chave, chamadas } = montar()
+  await mestre.atribuir('d1', chave, { person_id: 'a', servico_id: 's1', dia: '2026-12-04' })
+  assert.deepEqual(chamadas.at(-2), ['equipeDoServico', 'd1', 's1'])
+  assert.deepEqual(chamadas.at(-1), ['atribuir', { deviceId: 'd1', personId: 'a', equipeId: 70, dia: '2026-12-04', por: 'mestre' }])
 })

@@ -69,10 +69,14 @@ export function criarMestre({ segredo, repo, carregarDia, agora = () => new Date
     async atribuir(deviceId, chave, corpo = {}) {
       const config = await validar(deviceId, chave)
       const { dia } = diaValido(corpo.dia)
+      // Destino por serviço (macroetapa): a "equipe" do serviço nesta obra é criada na primeira vez e reaproveitada.
+      const equipeId = corpo.servico_id
+        ? (await repo.equipeDoServico(config.device_id, String(corpo.servico_id))).id
+        : corpo.equipe_id == null ? null : Number(corpo.equipe_id)
       return repo.atribuir({
         deviceId: config.device_id,
         personId: String(corpo.person_id ?? ''),
-        equipeId: corpo.equipe_id == null ? null : Number(corpo.equipe_id),
+        equipeId,
         dia,
         por: 'mestre',
       })
