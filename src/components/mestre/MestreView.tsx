@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fmtHoras } from '../catraca/horas-formato'
 import { ErroMestre, mestreApi } from './mestre-api'
-import type { DiaMestre, PessoaMestre } from './mestre-api'
+import type { DiaMestre, Destino, PessoaMestre } from './mestre-api'
 import './Mestre.css'
 
 const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
@@ -9,17 +9,22 @@ const ddmm = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`
 const rotuloDia = (dia: string) => `${SEMANA[new Date(`${dia}T12:00:00Z`).getUTCDay()]} ${ddmm(dia)}`
 const somarDias = (dia: string, n: number) => new Date(Date.parse(`${dia}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
 
-type Folha =
-  | { tipo: 'pessoa'; pessoa: PessoaMestre }
-  | { tipo: 'nova'; base: PessoaMestre | null }
-  | { tipo: 'sugestao'; equipeId: number; nomeEquipe: string; pessoas: PessoaMestre[]; empreiteira: string; funcao: string }
+// Um destino da tela: um serviço (macroetapa) do projeto ou uma equipe livre, fora da EAP.
+interface Grupo {
+  chave: string
+  nome: string
+  destino: Destino
+  membros: number
+  emExecucao: boolean
+  equipeLivreId: number | null
+}
 
-const rotuloSugestao = (n: number, funcao: string, empreiteira: string) =>
-  n === 1 ? `Adicionar o ${funcao || 'sem função'} da ${empreiteira} sem equipe` : `Adicionar os ${n} ${funcao || 'sem função'} da ${empreiteira} sem equipe`
+type Folha = { tipo: 'mover' } | { tipo: 'outro' }
 
-function Pessoa({ p, onToque }: { p: PessoaMestre; onToque: () => void }) {
+function Pessoa({ p, marcada, onToque }: { p: PessoaMestre; marcada: boolean; onToque: () => void }) {
   return (
-    <button type="button" className="mst-pessoa" onClick={onToque}>
+    <button type="button" className={`mst-pessoa ${marcada ? 'marcada' : ''}`} aria-pressed={marcada} onClick={onToque}>
+      <span className="mst-marca" aria-hidden>{marcada ? '✓' : ''}</span>
       <span className="mst-pessoa-nome">{p.nome ?? 'Sem nome'}</span>
       <span className="mst-pessoa-info">{p.funcao ?? 'Sem função'} · {p.empreiteira}</span>
       <span className="mst-pessoa-horas">{fmtHoras(p.minutos)}{p.estimada ? ' ⚠' : ''}{p.em_andamento ? ' · na obra' : ''}</span>
@@ -35,10 +40,11 @@ export function MestreView({ deviceId, chave }: { deviceId: string; chave: strin
   const [erro, setErro] = useState<ErroMestre | Error | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
-  const [abertas, setAbertas] = useState<Set<number>>(new Set())
+  const [marcadas, setMarcadas] = useState<Set<string>>(new Set())
+  const [abertos, setAbertos] = useState<Set<string>>(new Set())
+  const [verTodos, setVerTodos] = useState(false)
   const [folha, setFolha] = useState<Folha | null>(null)
-  const [nomeNova, setNomeNova] = useState('')
-  const [servicoNova, setServicoNova] = useState('')
+  const [nomeOutro, setNomeOutro] = useState('')
 
   const carregar = useCallback(async (d: string) => {
     try {
@@ -51,68 +57,138 @@ export function MestreView({ deviceId, chave }: { deviceId: string; chave: strin
   }, [api])
 
   useEffect(() => { carregar(dia) }, [dia, carregar])
+  // Trocar de dia desmarca: as pessoas presentes mudam.
+  useEffect(() => { setMarcadas(new Set()) }, [dia])
+
+  if (erro instanceof ErroMestre && erro.status === 404) return <div className="mst mst-cheio">Link inválido ou trocado. Peça o link novo.</div>
+  if (erro instanceof ErroMestre && erro.status === 503) return <div className="mst mst-cheio">Tela do mestre desativada.</div>
+  if (erro && !dados) return <div className="mst mst-cheio">Não foi possível abrir: {erro.message}</div>
+  if (!dados) return <div className="mst mst-cheio">Carregando…</div>
+
+  const diaAtual = dados.dia
+  const equipes = new Map(dados.equipes.map((e) => [e.id, e]))
+  const servicosDoProjeto = new Set(dados.servicos.map((s) => s.id))
+
+  // Em que grupo a pessoa está neste dia: serviço, equipe livre, equipe arquivada ou sem serviço.
+  const grupoDaPessoa = (p: PessoaMestre) => {
+    if (p.equipe_id == null) return 'sem'
+    const e = equipes.get(p.equipe_id)
+    if (!e) return 'arquivada'
+    return e.servico_id && servicosDoProjeto.has(e.servico_id) ? `s:${e.servico_id}` : `e:${e.id}`
+  }
+  const porGrupo = new Map<string, PessoaMestre[]>()
+  for (const p of dados.pessoas) {
+    const g = grupoDaPessoa(p)
+    porGrupo.set(g, [...(porGrupo.get(g) ?? []), p])
+  }
+  const presentes = (chaveGrupo: string) => porGrupo.get(chaveGrupo) ?? []
+
+  const grupos: Grupo[] = [
+    ...dados.servicos.map((s) => ({
+      chave: `s:${s.id}`,
+      nome: s.nome,
+      destino: { servicoId: s.id },
+      membros: dados.equipes.filter((e) => e.servico_id === s.id).reduce((t, e) => t + e.membros, 0),
+      emExecucao: Boolean(s.data_inicio || s.data_fim) && (s.data_inicio ?? '') <= diaAtual && diaAtual <= (s.data_fim ?? '9999-12-31'),
+      equipeLivreId: null,
+    })),
+    ...dados.equipes.filter((e) => !(e.servico_id && servicosDoProjeto.has(e.servico_id))).map((e) => ({
+      chave: `e:${e.id}`,
+      nome: e.nome,
+      destino: { equipeId: e.id },
+      membros: e.membros,
+      emExecucao: true,
+      equipeLivreId: e.id,
+    })),
+  ]
+  const servicos = grupos.filter((g) => !g.equipeLivreId)
+  const livres = grupos.filter((g) => g.equipeLivreId)
+  const noTopo = servicos.filter((g) => g.emExecucao || presentes(g.chave).length > 0)
+  // Sem datas na EAP (ou nada em execução no dia), mostra todos os serviços de uma vez.
+  const mostrarTodos = verTodos || noTopo.length === 0
+  const resto = servicos.filter((g) => !noTopo.includes(g))
+  const visiveis = mostrarTodos ? [...noTopo, ...resto] : noTopo
+
+  const semServico = presentes('sem')
+  const emArquivada = presentes('arquivada')
+  const pessoasMarcadas = dados.pessoas.filter((p) => marcadas.has(p.person_id))
+  const algumaComServico = pessoasMarcadas.some((p) => p.equipe_id != null)
+
+  const marcar = (id: string) => setMarcadas((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const abrir = (k: string) => setAbertos((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
 
   async function agir(fn: () => Promise<unknown>) {
     setOcupado(true)
     setAviso(null)
     try {
       await fn()
-      await carregar(dia)
+      setFolha(null)
     } catch (e) {
       setAviso((e as Error).message)
     } finally {
-      setOcupado(false)
-    }
-  }
-
-  if (erro instanceof ErroMestre && erro.status === 404) return <div className="mst mst-cheio">Link inválido ou trocado. Peça o link novo.</div>
-  if (erro instanceof ErroMestre && erro.status === 503) return <div className="mst mst-cheio">Equipes desativadas.</div>
-  if (erro && !dados) return <div className="mst mst-cheio">Não foi possível abrir: {erro.message}</div>
-  if (!dados) return <div className="mst mst-cheio">Carregando…</div>
-
-  const semEquipe = dados.pessoas.filter((p) => p.equipe_id == null)
-  const ativas = new Set(dados.equipes.map((e) => e.id))
-  const emArquivada = dados.pessoas.filter((p) => p.equipe_id != null && !ativas.has(p.equipe_id))
-  const diaAtual = dados.dia
-  const daEquipe = (id: number) => dados.pessoas.filter((p) => p.equipe_id === id)
-
-  function sugestaoPara(base: PessoaMestre | null, equipeId: number, nomeEquipe: string): Folha | null {
-    const chaveGrupo = (p: PessoaMestre) => `${p.empreiteira}\u0000${p.funcao ?? ''}`
-    let grupo = base ? chaveGrupo(base) : null
-    if (!grupo) {
-      const contagem = new Map<string, number>()
-      for (const p of semEquipe) contagem.set(chaveGrupo(p), (contagem.get(chaveGrupo(p)) ?? 0) + 1)
-      grupo = [...contagem].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
-    }
-    if (!grupo) return null
-    const pessoas = semEquipe.filter((p) => chaveGrupo(p) === grupo)
-    if (!pessoas.length) return null
-    const [empreiteira, funcao] = grupo.split('\u0000')
-    return { tipo: 'sugestao', equipeId, nomeEquipe, pessoas, empreiteira, funcao }
-  }
-
-  async function criarNova(base: PessoaMestre | null) {
-    const nome = nomeNova.trim()
-    if (!nome) { setAviso('Informe o nome da equipe.'); return }
-    setOcupado(true)
-    setAviso(null)
-    try {
-      const { equipe } = await api.criarEquipe(nome, servicoNova || null)
-      if (base) await api.atribuir(base.person_id, equipe.id, diaAtual)
-      setNomeNova('')
-      setServicoNova('')
-      const sugestao = sugestaoPara(base, equipe.id, equipe.nome)
-      const restantes = sugestao && sugestao.tipo === 'sugestao' ? sugestao.pessoas.filter((p) => p.person_id !== base?.person_id) : []
-      setFolha(sugestao && sugestao.tipo === 'sugestao' && restantes.length ? { ...sugestao, pessoas: restantes } : null)
       await carregar(diaAtual)
-    } catch (e) {
-      setAviso((e as Error).message)
-    } finally {
       setOcupado(false)
     }
   }
 
-  const alternar = (id: number) => setAbertas((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  // Move as marcadas (as que já estão no destino ficam como estão) e desmarca quem foi movido.
+  function mover(destino: Destino, chaveDestino: string) {
+    const movidas = pessoasMarcadas.filter((p) => grupoDaPessoa(p) !== chaveDestino)
+    return agir(async () => {
+      for (const p of movidas) {
+        await api.atribuir(p.person_id, destino, diaAtual)
+        setMarcadas((s) => { const n = new Set(s); n.delete(p.person_id); return n })
+      }
+      setMarcadas(new Set())
+    })
+  }
+
+  function criarOutro() {
+    const nome = nomeOutro.trim()
+    if (!nome) { setAviso('Informe o nome.'); return }
+    return agir(async () => {
+      const { equipe } = await api.criarEquipe(nome, null)
+      setNomeOutro('')
+      for (const p of pessoasMarcadas) await api.atribuir(p.person_id, { equipeId: equipe.id }, diaAtual)
+      setMarcadas(new Set())
+    })
+  }
+
+  const listaPessoas = (lista: PessoaMestre[]) =>
+    lista.map((p) => <Pessoa key={p.person_id} p={p} marcada={marcadas.has(p.person_id)} onToque={() => marcar(p.person_id)} />)
+
+  function cartao(g: Grupo) {
+    const hoje = presentes(g.chave)
+    const aberto = abertos.has(g.chave)
+    return (
+      <section key={g.chave} className="mst-bloco mst-grupo">
+        <div className="mst-grupo-cab">
+          <button type="button" className={`mst-grupo-nome ${marcadas.size ? 'destino' : ''}`} disabled={ocupado}
+            onClick={() => (marcadas.size ? mover(g.destino, g.chave) : abrir(g.chave))}>
+            <span>{g.nome}</span>
+            <span className="mst-contagem">
+              {marcadas.size ? `colocar ${marcadas.size} aqui` : `${hoje.length} hoje${g.membros > hoje.length ? ` · ${g.membros} no serviço` : ''}`}
+            </span>
+          </button>
+          <button type="button" className="mst-abrir" aria-label={aberto ? `Fechar ${g.nome}` : `Ver quem está em ${g.nome}`} onClick={() => abrir(g.chave)}>
+            {aberto ? '▴' : '▾'}
+          </button>
+        </div>
+        {aberto && (
+          <>
+            {hoje.length === 0 && <p className="mst-vazio">Ninguém deste serviço passou na catraca neste dia.</p>}
+            {listaPessoas(hoje)}
+            {g.equipeLivreId && (
+              <button type="button" className="mst-link" disabled={ocupado}
+                onClick={() => { if (confirm(`Arquivar "${g.nome}"? Some da lista; o histórico fica.`)) agir(() => api.arquivar(g.equipeLivreId!)) }}>
+                Arquivar
+              </button>
+            )}
+          </>
+        )}
+      </section>
+    )
+  }
 
   return (
     <div className="mst">
@@ -128,7 +204,7 @@ export function MestreView({ deviceId, chave }: { deviceId: string; chave: strin
 
       {dados.pendencias.length > 0 && (
         <div className="mst-pendencias">
-          ⚠ {dados.pendencias.length} {dados.pendencias.length === 1 ? 'dia' : 'dias'} com gente sem equipe:
+          ⚠ {dados.pendencias.length} {dados.pendencias.length === 1 ? 'dia' : 'dias'} com gente sem serviço:
           <div className="mst-pend-lista">
             {dados.pendencias.map((p) => (
               <button key={p.dia} type="button" className={p.dia === diaAtual ? 'ativo' : ''} onClick={() => setDia(p.dia)}>{ddmm(p.dia)} ({p.sem_equipe})</button>
@@ -139,89 +215,71 @@ export function MestreView({ deviceId, chave }: { deviceId: string; chave: strin
 
       {aviso && <div className="mst-aviso">{aviso}</div>}
 
-      <section className="mst-bloco mst-sem">
-        <h2>Sem equipe ({semEquipe.length})</h2>
-        {semEquipe.length === 0 && <p className="mst-vazio">Ninguém sem equipe neste dia.</p>}
-        {semEquipe.map((p) => <Pessoa key={p.person_id} p={p} onToque={() => setFolha({ tipo: 'pessoa', pessoa: p })} />)}
-      </section>
-
-      {dados.equipes.map((e) => {
-        const presentes = daEquipe(e.id)
-        const aberta = abertas.has(e.id)
-        return (
-          <section key={e.id} className="mst-bloco">
-            <button type="button" className="mst-equipe-cab" onClick={() => alternar(e.id)}>
-              <span>{e.nome}{e.servico_nome ? <small> · {e.servico_nome}</small> : null}</span>
-              <span className="mst-contagem">{presentes.length} hoje · {e.membros} na equipe {aberta ? '▴' : '▾'}</span>
-            </button>
-            {aberta && (
-              <>
-                {presentes.length === 0 && <p className="mst-vazio">Ninguém desta equipe passou na catraca neste dia.</p>}
-                {presentes.map((p) => <Pessoa key={p.person_id} p={p} onToque={() => setFolha({ tipo: 'pessoa', pessoa: p })} />)}
-                <button type="button" className="mst-link" disabled={ocupado}
-                  onClick={() => { if (confirm(`Arquivar a equipe "${e.nome}"? Ela some da lista; o histórico fica.`)) agir(() => api.arquivar(e.id)) }}>
-                  Arquivar equipe
-                </button>
-              </>
-            )}
+      <div className="mst-colunas">
+        <div className="mst-coluna">
+          <section className="mst-bloco mst-sem">
+            <h2>Sem serviço ({semServico.length})</h2>
+            {semServico.length === 0
+              ? <p className="mst-vazio">Ninguém sem serviço neste dia.</p>
+              : <p className="mst-dica">Toque nas pessoas e depois no serviço.</p>}
+            {listaPessoas(semServico)}
           </section>
-        )
-      })}
+          {emArquivada.length > 0 && (
+            <section className="mst-bloco">
+              <h2>Em grupo arquivado ({emArquivada.length})</h2>
+              {listaPessoas(emArquivada)}
+            </section>
+          )}
+        </div>
 
-      {emArquivada.length > 0 && (
-        <section className="mst-bloco">
-          <h2>Em equipe arquivada ({emArquivada.length})</h2>
-          {emArquivada.map((p) => <Pessoa key={p.person_id} p={p} onToque={() => setFolha({ tipo: 'pessoa', pessoa: p })} />)}
-        </section>
+        <div className="mst-coluna">
+          <h2 className="mst-titulo-col">{mostrarTodos ? 'Serviços' : 'Em execução'}</h2>
+          {dados.servicos.length === 0 && (
+            <p className="mst-aviso">Esta obra não está ligada a um projeto da Prevision. Peça para ligar no painel e os serviços aparecem aqui.</p>
+          )}
+          {visiveis.map(cartao)}
+          {!mostrarTodos && resto.length > 0 && (
+            <button type="button" className="mst-mais" onClick={() => setVerTodos(true)}>Ver todos os serviços ({resto.length})</button>
+          )}
+          {livres.length > 0 && <h2 className="mst-titulo-col">Fora da EAP</h2>}
+          {livres.map(cartao)}
+          <button type="button" className="mst-mais" onClick={() => setFolha({ tipo: 'outro' })}>+ Outro (fora da EAP)</button>
+        </div>
+      </div>
+
+      {marcadas.size > 0 && (
+        <div className="mst-barra">
+          <span>{marcadas.size} {marcadas.size === 1 ? 'marcada' : 'marcadas'}</span>
+          <button type="button" className="mst-primario" disabled={ocupado} onClick={() => setFolha({ tipo: 'mover' })}>Mover para…</button>
+          <button type="button" className="mst-limpar" disabled={ocupado} onClick={() => setMarcadas(new Set())}>Limpar</button>
+        </div>
       )}
-
-      <button type="button" className="mst-nova" onClick={() => setFolha({ tipo: 'nova', base: null })}>+ Nova equipe</button>
 
       {folha && (
         <div className="mst-fundo" onClick={() => !ocupado && setFolha(null)}>
           <div className="mst-folha" onClick={(ev) => ev.stopPropagation()}>
-            {folha.tipo === 'pessoa' && (
+            {folha.tipo === 'mover' && (
               <>
-                <h3>{folha.pessoa.nome}</h3>
-                <p className="mst-folha-info">{folha.pessoa.funcao ?? 'Sem função'} · {folha.pessoa.empreiteira}</p>
-                {dados.equipes.map((e) => (
-                  <button key={e.id} type="button" className={`mst-opcao ${folha.pessoa.equipe_id === e.id ? 'atual' : ''}`} disabled={ocupado}
-                    onClick={() => agir(() => api.atribuir(folha.pessoa.person_id, e.id, diaAtual)).then(() => setFolha(null))}>
-                    {e.nome}{e.servico_nome ? ` · ${e.servico_nome}` : ''}
+                <h3>Mover {marcadas.size} para</h3>
+                <p className="mst-folha-info">{pessoasMarcadas.map((p) => p.nome ?? 'Sem nome').join(', ')}</p>
+                {[...noTopo, ...resto, ...livres].map((g) => (
+                  <button key={g.chave} type="button" className="mst-opcao" disabled={ocupado} onClick={() => mover(g.destino, g.chave)}>
+                    {g.nome}{g.emExecucao && !g.equipeLivreId ? ' · em execução' : ''}
                   </button>
                 ))}
-                {folha.pessoa.equipe_id != null && (
-                  <button type="button" className="mst-opcao mst-tirar" disabled={ocupado}
-                    onClick={() => agir(() => api.atribuir(folha.pessoa.person_id, null, diaAtual)).then(() => setFolha(null))}>
-                    Tirar da equipe
-                  </button>
+                {algumaComServico && (
+                  <button type="button" className="mst-opcao mst-tirar" disabled={ocupado} onClick={() => mover(null, 'sem')}>Tirar do serviço</button>
                 )}
-                <button type="button" className="mst-opcao mst-opcao-nova" onClick={() => setFolha({ tipo: 'nova', base: folha.pessoa })}>Nova equipe…</button>
+                <button type="button" className="mst-opcao mst-opcao-nova" onClick={() => setFolha({ tipo: 'outro' })}>+ Outro (fora da EAP)…</button>
               </>
             )}
-            {folha.tipo === 'nova' && (
+            {folha.tipo === 'outro' && (
               <>
-                <h3>Nova equipe</h3>
-                <label>Nome<input value={nomeNova} onChange={(ev) => setNomeNova(ev.target.value)} placeholder="Ex.: Alvenaria Pereira Barbosa" autoFocus /></label>
-                <label>Serviço
-                  <select value={servicoNova} onChange={(ev) => setServicoNova(ev.target.value)}>
-                    <option value="">Sem serviço</option>
-                    {dados.servicos.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
-                  </select>
-                </label>
-                {folha.base && <p className="mst-folha-info">{folha.base.nome} entra nesta equipe.</p>}
-                <button type="button" className="mst-primario" disabled={ocupado} onClick={() => criarNova(folha.base)}>Criar equipe</button>
-              </>
-            )}
-            {folha.tipo === 'sugestao' && (
-              <>
-                <h3>Equipe "{folha.nomeEquipe}" criada</h3>
-                <p className="mst-folha-info">{folha.pessoas.map((p) => p.nome).join(', ')}</p>
-                <button type="button" className="mst-primario" disabled={ocupado}
-                  onClick={() => agir(async () => { for (const p of folha.pessoas) await api.atribuir(p.person_id, folha.equipeId, diaAtual) }).then(() => setFolha(null))}>
-                  {rotuloSugestao(folha.pessoas.length, folha.funcao, folha.empreiteira)}
-                </button>
-                <button type="button" className="mst-opcao" onClick={() => setFolha(null)}>Agora não</button>
+                <h3>Outro (fora da EAP)</h3>
+                <p className="mst-folha-info">Para quem não entra num serviço da Prevision: apoio, limpeza, administração.</p>
+                <label>Nome<input value={nomeOutro} onChange={(ev) => setNomeOutro(ev.target.value)} placeholder="Ex.: Apoio / limpeza" autoFocus /></label>
+                {marcadas.size > 0 && <p className="mst-folha-info">{marcadas.size} {marcadas.size === 1 ? 'pessoa entra' : 'pessoas entram'} aqui.</p>}
+                <button type="button" className="mst-primario" disabled={ocupado} onClick={criarOutro}>Criar</button>
               </>
             )}
           </div>

@@ -73,6 +73,29 @@ async function criarEquipe(deviceId, { nome, servicoId = null }) {
   return e
 }
 
+// Equipe que representa o serviço (macroetapa) nesta obra: reaproveita a ativa mais antiga ligada a ele ou cria uma
+// com o nome do serviço. O serviço precisa ser do projeto ligado à obra.
+async function equipeDoServico(deviceId, servicoId) {
+  const id = String(servicoId ?? '')
+  const { rows: [s] } = id ? await query(
+    `SELECT s.nome FROM catraca.obra_config o JOIN servicos s ON s.projeto_id = o.projeto_id
+      WHERE o.device_id = $1 AND s.id_prevision = $2`,
+    [deviceId, id],
+  ) : { rows: [] }
+  if (!s) throw erro400('Serviço não pertence ao projeto desta obra.')
+  const { rows: [existente] } = await query(
+    `SELECT ${COLUNAS_EQUIPE} FROM catraca.equipe
+      WHERE device_id = $1 AND servico_id = $2 AND arquivada_em IS NULL ORDER BY id LIMIT 1`,
+    [deviceId, id],
+  )
+  if (existente) return existente
+  const { rows: [e] } = await query(
+    `INSERT INTO catraca.equipe (device_id, nome, servico_id, servico_nome) VALUES ($1, $2, $3, $2) RETURNING ${COLUNAS_EQUIPE}`,
+    [deviceId, s.nome, id],
+  )
+  return e
+}
+
 async function arquivarEquipe(deviceId, equipeId) {
   const { rowCount } = await query(
     'UPDATE catraca.equipe SET arquivada_em = COALESCE(arquivada_em, now()) WHERE id = $1 AND device_id = $2',
@@ -136,7 +159,11 @@ async function pendencias(deviceId, hoje = diaBrasilia(new Date())) {
 
 async function servicosDoProjeto(projetoId) {
   if (!projetoId) return []
-  const { rows } = await query('SELECT id_prevision AS id, nome FROM servicos WHERE projeto_id = $1 ORDER BY posicao, nome', [projetoId])
+  const { rows } = await query(
+    `SELECT id_prevision AS id, nome, to_char(data_inicio, 'YYYY-MM-DD') AS data_inicio, to_char(data_fim, 'YYYY-MM-DD') AS data_fim
+       FROM servicos WHERE projeto_id = $1 ORDER BY posicao, nome`,
+    [projetoId],
+  )
   return rows
 }
 
@@ -146,6 +173,6 @@ async function projetosPrevision() {
 }
 
 export const repoEquipes = {
-  obraConfig, ligarProjeto, novaVersaoLink, listarEquipes, listarEquipesTodas, criarEquipe, arquivarEquipe,
+  obraConfig, ligarProjeto, novaVersaoLink, listarEquipes, listarEquipesTodas, criarEquipe, equipeDoServico, arquivarEquipe,
   historico, atribuir, pendencias, servicosDoProjeto, projetosPrevision,
 }

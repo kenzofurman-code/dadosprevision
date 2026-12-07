@@ -13,7 +13,7 @@
 }
 .mst * { box-sizing: border-box; }
 .mst button { font: inherit; color: #1f2933; cursor: pointer; }
-.mst .mst-nova, .mst .mst-primario, .mst .mst-pend-lista button.ativo { color: #fff; }
+.mst .mst-primario, .mst .mst-pend-lista button.ativo { color: #fff; }
 .mst .mst-link, .mst .mst-tirar { color: #b42318; }
 .mst .mst-opcao-nova { color: #1f6feb; }
 .mst button:disabled { opacity: 0.45; cursor: default; }
@@ -37,25 +37,52 @@
 .mst-sem { border: 2px solid #f0c27b; }
 .mst-vazio { color: #6b7785; margin: 6px 14px 12px; font-size: 15px; }
 
-.mst-pessoa {
-  display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; width: 100%; min-height: 56px;
-  padding: 10px 14px; border: 0; border-top: 1px solid #edf0f3; background: none; text-align: left;
-}
-.mst-pessoa-nome { font-weight: 600; overflow-wrap: anywhere; }
-.mst-pessoa-info { grid-column: 1; color: #6b7785; font-size: 15px; }
-.mst-pessoa-horas { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: #3e4c59; font-size: 15px; white-space: nowrap; }
+.mst-dica { color: #6b7785; margin: 0 14px 8px; font-size: 14px; }
 
-.mst-equipe-cab {
-  display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 52px;
-  padding: 8px 14px; border: 0; background: none; text-align: left; font-weight: 600;
+.mst-pessoa {
+  display: grid; grid-template-columns: 28px 1fr auto; gap: 2px 8px; width: 100%; min-height: 56px;
+  padding: 10px 14px 10px 10px; border: 0; border-top: 1px solid #edf0f3; background: none; text-align: left;
 }
-.mst-equipe-cab small { font-weight: 400; color: #6b7785; }
+.mst-pessoa.marcada { background: #e8f0fe; }
+.mst-marca {
+  grid-column: 1; grid-row: 1 / span 2; align-self: center; width: 24px; height: 24px; border: 2px solid #9aa5b1;
+  border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700;
+}
+.mst-pessoa.marcada .mst-marca { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+.mst-pessoa-nome { grid-column: 2; font-weight: 600; overflow-wrap: anywhere; }
+.mst-pessoa-info { grid-column: 2; color: #6b7785; font-size: 15px; }
+.mst-pessoa-horas { grid-column: 3; grid-row: 1 / span 2; align-self: center; color: #3e4c59; font-size: 15px; white-space: nowrap; }
+
+.mst-titulo-col { font-size: 15px; text-transform: uppercase; letter-spacing: 0.03em; color: #52606d; margin: 14px 4px 4px; }
+.mst-grupo-cab { display: flex; align-items: stretch; }
+.mst-grupo-nome {
+  flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 52px;
+  padding: 8px 6px 8px 14px; border: 0; background: none; text-align: left; font-weight: 600; border-radius: 14px 0 0 14px;
+}
+.mst .mst-grupo-nome.destino { background: #e8f0fe; }
+.mst .mst-grupo-nome.destino .mst-contagem { color: #1f6feb; font-weight: 600; }
+.mst-abrir { min-width: 48px; border: 0; border-left: 1px solid #edf0f3; background: none; font-size: 18px; }
 .mst-contagem { font-weight: 400; font-size: 14px; color: #6b7785; white-space: nowrap; }
 .mst-link { display: block; margin: 6px 14px 10px; min-height: 44px; border: 0; background: none; color: #b42318; padding: 0; }
+.mst-mais {
+  display: block; width: 100%; min-height: 48px; margin: 8px 0; border: 1px dashed #9aa5b1; border-radius: 12px;
+  background: transparent; font-weight: 600;
+}
 
-.mst-nova {
-  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: calc(100% - 24px); max-width: 536px;
-  min-height: 52px; border: 0; border-radius: 14px; background: #1f6feb; color: #fff; font-weight: 600;
+.mst-barra {
+  position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; width: calc(100% - 24px); max-width: 560px;
+  display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 14px; background: #1f2933; color: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.mst-barra span { flex: 1; font-weight: 600; }
+.mst .mst-barra .mst-primario { width: auto; margin: 0; min-height: 44px; }
+.mst .mst-limpar { min-height: 44px; padding: 0 12px; border: 1px solid #52606d; border-radius: 12px; background: none; color: #fff; }
+
+/* Celular deitado ou tela larga: pessoas à esquerda, serviços à direita. */
+@media (min-width: 640px) {
+  .mst { max-width: 1100px; }
+  .mst-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+  .mst-colunas > .mst-coluna:last-child > .mst-titulo-col:first-child { margin-top: 10px; }
 }
 
 .mst-fundo { position: fixed; inset: 0; z-index: 5; background: rgba(0, 0, 0, 0.35); display: flex; align-items: flex-end; justify-content: center; }

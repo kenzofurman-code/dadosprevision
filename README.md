@@ -98,10 +98,10 @@ Design: `docs/superpowers/specs/2026-12-02-catraca-coleta-design.md` e `...-catr
 
 ### Equipes e tela do mestre
 
-Cada obra tem um link do mestre, que abre no celular uma tela para colocar as pessoas que passaram na catraca em equipes (uma equipe é ligada, opcionalmente, a um serviço da Prevision).
-- A pessoa fica na equipe até alguém mudar. A primeira classificação vale desde o primeiro dia em que ela passou na catraca, então classificar com atraso não perde horas; uma mudança vale a partir do dia que o mestre está olhando.
-- O link abre no dia atual e mostra os dias recentes (14) com gente sem equipe.
+Cada obra tem um link do mestre, que abre no celular uma tela para colocar as pessoas que passaram na catraca nos serviços (macroetapas) do projeto da Prevision ligado à obra: o mestre marca uma ou várias pessoas e toca no serviço. Em paisagem, pessoas à esquerda e serviços à direita; no topo ficam os serviços cuja data cobre o dia. Quem não entra num serviço da EAP (apoio, limpeza) vai para um grupo "Outro (fora da EAP)" com nome livre. Por dentro, cada serviço é uma equipe (`catraca.equipe` com `servico_id`) criada na primeira vez que alguém é colocado nele.
+- A pessoa fica no serviço até alguém mudar. A primeira classificação vale desde o primeiro dia em que ela passou na catraca, então classificar com atraso não perde horas; uma mudança vale a partir do dia que o mestre está olhando.
+- O link abre no dia atual e mostra os dias recentes (14) com gente sem serviço.
 - No painel "Dados catracas", selecione a obra para ligar o projeto da Prevision e copiar, abrir ou trocar o link. Gerar um link novo derruba o antigo.
 - Requer `EQUIPES_SEGREDO` (texto longo e aleatório) no ambiente; sem ele a tela do mestre fica desativada. Trocar o valor derruba os links de todas as obras.
-- As abas "Empreiteira × função" e "Equipes" do painel mostram as horas do dia agrupadas.
-Design: `docs/superpowers/specs/2026-12-05-catraca-equipes-design.md`.
+- As abas "Empreiteira × função" e "Serviços" do painel mostram as horas do dia agrupadas.
+Design: `docs/superpowers/specs/2026-12-05-catraca-equipes-design.md` e `docs/superpowers/specs/2026-12-07-mestre-por-servico-design.md`.
