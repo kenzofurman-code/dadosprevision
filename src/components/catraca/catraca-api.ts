@@ -1,4 +1,4 @@
-export type TabelaCatraca = 'pessoas' | 'empreiteiras' | 'empreiteira_funcao' | 'equipes' | 'passagens' | 'catracas'
+export type TabelaCatraca = 'pessoas' | 'empreiteiras' | 'empreiteira_funcao' | 'empreiteira_servico' | 'equipes' | 'passagens' | 'catracas'
 
 export interface CartaoObra {
   device_id: string

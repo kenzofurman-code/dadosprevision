@@ -13,6 +13,7 @@ import { catracaApi, type ResumoCatraca, type TabelaCatraca } from './components
 import { COLUNAS_CATRACA } from './components/catraca/catraca-columns'
 import { CatracaObraConfig } from './components/catraca/CatracaObraConfig'
 import { CatracaCartoes } from './components/catraca/CatracaCartoes'
+import { empreiteirasDasLinhas, montarLinhasEmpreiteira } from './components/catraca/empreiteiras-agrupadas'
 import { fmtDataHoraBrasilia, fmtHoras } from './components/catraca/horas-formato'
 import { fmtInteiro, fmtNumero, hoje, somarDias } from './components/diario/formatos'
 
@@ -21,7 +22,7 @@ type Registro = Record<string, unknown>
 const ABAS: { chave: TabelaCatraca; rotulo: string; icone: LucideIcon }[] = [
   { chave: 'pessoas', rotulo: 'Pessoas do dia', icone: Users },
   { chave: 'empreiteiras', rotulo: 'Por empreiteira', icone: HardHat },
-  { chave: 'empreiteira_funcao', rotulo: 'Empreiteira × função', icone: Layers },
+  { chave: 'empreiteira_funcao', rotulo: 'Empreiteira × função/serviço', icone: Layers },
   { chave: 'equipes', rotulo: 'Serviços', icone: UsersRound },
   { chave: 'passagens', rotulo: 'Passagens', icone: DoorOpen },
   { chave: 'catracas', rotulo: 'Catracas', icone: ScanLine },
@@ -79,6 +80,9 @@ function renderCelula(registro: Registro, col: MegaColumnDef) {
   return texto
 }
 
+const CHAVE_AGRUPAR = 'catraca-agrupar-empreiteira'
+const lerAgrupar = () => { try { return localStorage.getItem(CHAVE_AGRUPAR) !== '0' } catch { return true } }
+
 function baixarCsv(nome: string, colunas: MegaColumnDef[], registros: Registro[]) {
   const escapar = (s: string) => (/[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
   const linhas = [colunas.map((c) => escapar(c.label)).join(';')]
@@ -90,6 +94,16 @@ function baixarCsv(nome: string, colunas: MegaColumnDef[], registros: Registro[]
   a.download = nome
   a.click()
   URL.revokeObjectURL(url)
+}
+
+// Junta todas as páginas (o servidor limita 200 por página).
+async function todasAsPaginas(tabela: TabelaCatraca, filtros: { dia: string; obra: string; search: string }): Promise<Registro[]> {
+  const todos: Registro[] = []
+  for (let p = 0; ; p++) {
+    const r = await catracaApi.dados(tabela, { ...filtros, page: p, limit: 200 })
+    todos.push(...r.records)
+    if (!r.hasMore || r.records.length === 0) return todos
+  }
 }
 
 export function CatracaView() {
@@ -110,8 +124,14 @@ export function CatracaView() {
   const [colunasAbertas, setColunasAbertas] = useState(false)
   const [colunasAtivas, setColunasAtivas] = useState<string[]>([])
   const [exportando, setExportando] = useState(false)
+  // Aba "Empreiteira × função/serviço": tudo numa página só, com filtro, subtotais e total.
+  const [detalhe, setDetalhe] = useState<'funcao' | 'servico'>('funcao')
+  const [agrupar, setAgrupar] = useState(lerAgrupar)
+  const [filtroEmpreiteira, setFiltroEmpreiteira] = useState('')
 
-  const todasColunas = COLUNAS_CATRACA[aba]
+  const modoEmpreiteira = aba === 'empreiteira_funcao'
+  const tabela: TabelaCatraca = modoEmpreiteira && detalhe === 'servico' ? 'empreiteira_servico' : aba
+  const todasColunas = COLUNAS_CATRACA[tabela]
   const definicoes = useMemo(
     () => colunasAtivas.map((id) => todasColunas.find((c) => c.id === id)).filter((c): c is MegaColumnDef => Boolean(c)),
     [colunasAtivas, todasColunas],
@@ -132,19 +152,22 @@ export function CatracaView() {
   }, [busca])
 
   useEffect(() => {
-    setColunasAtivas(lerColunas(aba, COLUNAS_CATRACA[aba]))
-  }, [aba])
+    setColunasAtivas(lerColunas(tabela, COLUNAS_CATRACA[tabela]))
+  }, [tabela])
 
   useEffect(() => {
     let vivo = true
     setCarregando(true)
     setErro(null)
-    catracaApi.dados(aba, { dia, obra, page: pagina, limit: porPagina, search: buscaAplicada })
+    const carregar = modoEmpreiteira
+      ? todasAsPaginas(tabela, { dia, obra, search: buscaAplicada }).then((records) => ({ records, total: records.length }))
+      : catracaApi.dados(tabela, { dia, obra, page: pagina, limit: porPagina, search: buscaAplicada })
+    carregar
       .then((r) => { if (vivo) { setRegistros(r.records); setTotal(r.total) } })
       .catch((e: Error) => { if (vivo) { setRegistros([]); setTotal(0); setErro(e.message) } })
       .finally(() => { if (vivo) setCarregando(false) })
     return () => { vivo = false }
-  }, [aba, dia, obra, pagina, porPagina, buscaAplicada, recarga])
+  }, [tabela, modoEmpreiteira, dia, obra, pagina, porPagina, buscaAplicada, recarga])
 
   function trocarAba(nova: TabelaCatraca) {
     setAba(nova)
@@ -161,24 +184,39 @@ export function CatracaView() {
 
   function aplicarColunas(ids: string[]) {
     setColunasAtivas(ids)
-    try { localStorage.setItem(chaveColunas(aba), JSON.stringify(ids)) } catch { /* sem localStorage */ }
+    try { localStorage.setItem(chaveColunas(tabela), JSON.stringify(ids)) } catch { /* sem localStorage */ }
+  }
+
+  function trocarAgrupar(valor: boolean) {
+    setAgrupar(valor)
+    try { localStorage.setItem(CHAVE_AGRUPAR, valor ? '1' : '0') } catch { /* sem localStorage */ }
   }
 
   async function exportar() {
     setExportando(true)
     try {
-      const todos: Registro[] = []
-      for (let p = 0; ; p++) {
-        const r = await catracaApi.dados(aba, { dia, obra, page: p, limit: 200, search: buscaAplicada })
-        todos.push(...r.records)
-        if (!r.hasMore || r.records.length === 0) break
-      }
-      baixarCsv(`catracas-${aba}-${dia}.csv`, definicoes, todos)
+      const todos = modoEmpreiteira
+        ? montarLinhasEmpreiteira(registros, { empreiteira: empreiteiraEfetiva, agrupar: false }).filter((l) => l.tipo === 'item').map((l) => l.registro)
+        : await todasAsPaginas(tabela, { dia, obra, search: buscaAplicada })
+      baixarCsv(`catracas-${tabela}-${dia}.csv`, definicoes, todos)
     } catch (e) {
       setErro((e as Error).message)
     } finally {
       setExportando(false)
     }
+  }
+
+  const empreiteiras = modoEmpreiteira ? empreiteirasDasLinhas(registros) : []
+  const empreiteiraEfetiva = empreiteiras.includes(filtroEmpreiteira) ? filtroEmpreiteira : ''
+  const linhasEmpreiteira = modoEmpreiteira ? montarLinhasEmpreiteira(registros, { empreiteira: empreiteiraEfetiva, agrupar }) : []
+  const colDetalhe = detalhe === 'servico' ? 'servico' : 'funcao'
+  const primeiraTexto = definicoes.find((c) => c.type !== 'number')?.id
+
+  function celulaEmpreiteira(tipo: 'grupo' | 'item' | 'total', registro: Registro, c: MegaColumnDef) {
+    if (tipo === 'total') return c.type === 'number' ? renderCelula(registro, c) : c.id === primeiraTexto ? 'Total' : ''
+    if (tipo === 'grupo' && c.id === colDetalhe) return ''
+    if (tipo === 'item' && agrupar && (c.id === 'empreiteira' || c.id === 'obra')) return ''
+    return renderCelula(registro, c)
   }
 
   const totalPaginas = Math.ceil(total / porPagina)
@@ -235,8 +273,30 @@ export function CatracaView() {
             <Search size={14} style={{ color: 'var(--text-muted)' }} />
             <input type="text" placeholder="Buscar nesta tabela..." value={busca} onChange={(e) => setBusca(e.target.value)} />
           </div>
+          {modoEmpreiteira && (
+            <>
+              <select className="mega-filter-select" value={empreiteiraEfetiva} onChange={(e) => setFiltroEmpreiteira(e.target.value)} title="Mostrar só uma empreiteira">
+                <option value="">Todas as empreiteiras</option>
+                {empreiteiras.map((e) => <option key={e} value={e}>{e}</option>)}
+              </select>
+              <div className="cat-detalhe" role="radiogroup" aria-label="Detalhar por">
+                <span>Detalhar por</span>
+                {(['funcao', 'servico'] as const).map((d) => (
+                  <button key={d} type="button" role="radio" aria-checked={detalhe === d} className={`mega-btn ${detalhe === d ? 'active' : ''}`} onClick={() => setDetalhe(d)}>
+                    {d === 'funcao' ? 'Função' : 'Serviço'}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
         <div className="mega-toolbar-right">
+          {modoEmpreiteira && (
+            <label className="cat-agrupar">
+              <input type="checkbox" checked={agrupar} onChange={(e) => trocarAgrupar(e.target.checked)} />
+              Agrupar por empreiteira
+            </label>
+          )}
           <button type="button" className="mega-btn" onClick={() => setColunasAbertas(true)} title="Escolher quais colunas mostrar ou ocultar">
             <SlidersHorizontal size={14} className="text-primary" />
             <span>Colunas ({colunasAtivas.length}/{todasColunas.length})</span>
@@ -271,6 +331,13 @@ export function CatracaView() {
                 <tr><td colSpan={Math.max(1, definicoes.length)} className="text-center">
                   <div className="mega-empty-state"><AlertCircle size={28} /><span>Nenhum registro {nomeObra ? `de ${nomeObra} ` : ''}neste dia.</span></div>
                 </td></tr>
+              ) : modoEmpreiteira ? (
+                linhasEmpreiteira.map(({ tipo, registro }, i) => (
+                  <tr key={`${tipo}-${String(registro.device_id ?? '')}-${String(registro.empreiteira ?? '')}-${String(registro[colDetalhe] ?? '')}-${i}`}
+                    className={tipo === 'grupo' ? 'cat-grupo' : tipo === 'total' ? 'cat-total' : agrupar ? 'cat-sub' : ''}>
+                    {definicoes.map((c) => <td key={c.id} className={c.align === 'right' ? 'num-cell' : ''}>{celulaEmpreiteira(tipo, registro, c)}</td>)}
+                  </tr>
+                ))
               ) : (
                 registros.map((registro, i) => (
                   <tr key={String(registro.id ?? `${registro.device_id ?? ''}-${registro.person_id ?? registro.empreiteira ?? ''}-${i}`)}>
@@ -282,6 +349,11 @@ export function CatracaView() {
           </table>
         </div>
 
+        {modoEmpreiteira ? (
+          <div className="mega-pagination">
+            <div>{fmtInteiro(total)} {total === 1 ? 'linha' : 'linhas'} neste dia{empreiteiraEfetiva ? ` · mostrando só ${empreiteiraEfetiva}` : ''}</div>
+          </div>
+        ) : (
         <div className="mega-pagination">
           <div>
             Mostrando {total === 0 ? 0 : pagina * porPagina + 1} a {Math.min((pagina + 1) * porPagina, total)} de <strong>{fmtInteiro(total)}</strong> registros
@@ -297,6 +369,7 @@ export function CatracaView() {
             <button type="button" className="mega-page-btn" disabled={pagina >= totalPaginas - 1 || carregando} onClick={() => setPagina((p) => p + 1)} title="Próxima página"><ChevronRight size={16} /></button>
           </div>
         </div>
+        )}
       </div>
 
       <MegaColumnModal

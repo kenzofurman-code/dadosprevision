@@ -110,6 +110,7 @@ const EM_MEMORIA = {
   pessoas: ['nome', 'empreiteira', 'funcao', 'equipe', 'obra'],
   empreiteiras: ['empreiteira', 'obra'],
   empreiteira_funcao: ['empreiteira', 'funcao', 'obra'],
+  empreiteira_servico: ['empreiteira', 'servico', 'obra'],
   equipes: ['equipe', 'servico', 'obra'],
   catracas: ['obra', 'patrimonio'],
 }

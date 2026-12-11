@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 
 export const SEM_EQUIPE = 'Sem equipe'
 const SEM_FUNCAO = 'Sem função'
+const SEM_SERVICO = 'Sem serviço'
 const comparar = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'pt-BR')
 
 export function equipeNoDia(historico, personId, dia) {
@@ -70,7 +71,17 @@ function agrupar(pessoas, chaveDe, linhaBase) {
 export function agruparPorEmpreiteiraFuncao(pessoas) {
   return agrupar(pessoas, (p) => `${p.empreiteira}\u0000${p.funcao ?? SEM_FUNCAO}`,
     (p) => ({ empreiteira: p.empreiteira, funcao: p.funcao ?? SEM_FUNCAO }))
-    .sort((a, b) => comparar(a.obra, b.obra) || b.minutos - a.minutos)
+    .sort((a, b) => comparar(a.obra, b.obra) || comparar(a.empreiteira, b.empreiteira) || b.minutos - a.minutos)
+}
+
+// Serviço que o mestre marcou: o da Prevision, o nome do grupo fora da EAP ou "Sem serviço" (não classificado).
+const servicoDaPessoa = (p) => (p.equipe_id == null ? SEM_SERVICO : p.servico ?? p.equipe)
+
+export function agruparPorEmpreiteiraServico(pessoas) {
+  return agrupar(pessoas, (p) => `${p.empreiteira}\u0000${servicoDaPessoa(p)}`,
+    (p) => ({ empreiteira: p.empreiteira, servico: servicoDaPessoa(p) }))
+    .sort((a, b) => comparar(a.obra, b.obra) || comparar(a.empreiteira, b.empreiteira)
+      || (a.servico === SEM_SERVICO) - (b.servico === SEM_SERVICO) || b.minutos - a.minutos)
 }
 
 export function agruparPorEquipe(pessoas) {
