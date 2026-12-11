@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   equipeNoDia, mapaEquipesNoDia, desdeDaAtribuicao, chaveMestre, conferirChave,
-  contarPendencias, agruparPorEmpreiteiraFuncao, agruparPorEquipe,
+  contarPendencias, agruparPorEmpreiteiraFuncao, agruparPorEquipe, agruparPorEmpreiteiraServico,
 } from './catraca-equipes.js'
 
 const h = [
@@ -72,4 +72,30 @@ test('agruparPorEquipe põe "Sem equipe" por último mesmo com mais horas', () =
     { device_id: 'd', obra: 'Pace', minutos: 60, estimada: false, equipe_id: 3, equipe: 'Emboço', servico: null },
   ]
   assert.deepEqual(agruparPorEquipe(ps).map((l) => l.equipe), ['Emboço', 'Sem equipe'])
+})
+
+test('empreiteira × função vem em ordem alfabética de empreiteira e, dentro dela, por horas', () => {
+  const ps = [
+    { device_id: 'd', obra: 'Pace', empreiteira: 'Zeta', funcao: 'Pedreiro', minutos: 900, estimada: false },
+    { device_id: 'd', obra: 'Pace', empreiteira: 'Alfa', funcao: 'Servente', minutos: 60, estimada: false },
+    { device_id: 'd', obra: 'Pace', empreiteira: 'Alfa', funcao: 'Armador', minutos: 300, estimada: false },
+  ]
+  assert.deepEqual(agruparPorEmpreiteiraFuncao(ps).map((l) => [l.empreiteira, l.funcao]),
+    [['Alfa', 'Armador'], ['Alfa', 'Servente'], ['Zeta', 'Pedreiro']])
+})
+
+test('empreiteira × serviço soma por serviço do mestre; grupo fora da EAP pelo nome; sem classificação por último', () => {
+  const ps = [
+    { device_id: 'd', obra: 'Pace', empreiteira: 'PB', minutos: 900, estimada: false, equipe_id: null, equipe: 'Sem equipe', servico: null },
+    { device_id: 'd', obra: 'Pace', empreiteira: 'PB', minutos: 480, estimada: false, equipe_id: 1, equipe: 'Alvenaria', servico: 'Alvenaria' },
+    { device_id: 'd', obra: 'Pace', empreiteira: 'PB', minutos: 420, estimada: true, equipe_id: 1, equipe: 'Alvenaria', servico: 'Alvenaria' },
+    { device_id: 'd', obra: 'Pace', empreiteira: 'PB', minutos: 100, estimada: false, equipe_id: 2, equipe: 'Apoio', servico: null },
+    { device_id: 'd', obra: 'Pace', empreiteira: 'ABC', minutos: 300, estimada: false, equipe_id: 3, equipe: 'Estrutura', servico: 'Estrutura' },
+  ]
+  assert.deepEqual(agruparPorEmpreiteiraServico(ps).map((l) => [l.empreiteira, l.servico, l.pessoas, l.minutos, l.estimada]), [
+    ['ABC', 'Estrutura', 1, 300, false],
+    ['PB', 'Alvenaria', 2, 900, true],
+    ['PB', 'Apoio', 1, 100, false],
+    ['PB', 'Sem serviço', 1, 900, false],
+  ])
 })

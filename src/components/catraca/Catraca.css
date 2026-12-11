@@ -24,3 +24,11 @@
 .cat-obra-link input { min-width: 280px; flex: 1; padding: 6px 8px; border: 1px solid var(--border, #e2e5e9); border-radius: 6px; font-size: 12px; }
 .cat-obra-link a.mega-btn { text-decoration: none; }
 .cat-obra-aviso { color: var(--text-muted, #6b7785); }
+
+/* Aba Empreiteira × função/serviço: escolha do detalhe, agrupamento, subtotais e total. */
+.cat-detalhe { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.cat-detalhe span { opacity: .75; margin-right: 2px; }
+.cat-detalhe .mega-btn.active { border-color: var(--primary, #2563eb); color: var(--primary, #2563eb); font-weight: 600; }
+.cat-agrupar { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; user-select: none; }
+.mega-table tr.cat-grupo td { font-weight: 700; background: color-mix(in srgb, var(--primary, #2563eb) 6%, transparent); }
+.mega-table tr.cat-total td { font-weight: 700; border-top: 2px solid var(--border, #dde3e6); }

@@ -205,4 +205,5 @@ test('pessoas ganham equipe pelo histórico da própria catraca; tabelas por equ
   assert.equal(porPessoa.z.empreiteira, 'Sem cadastro no GD4')
   assert.deepEqual(r.equipes.map((e) => [e.equipe, e.pessoas, e.minutos]), [['Alvenaria', 1, 240], ['Sem equipe', 1, 120]])
   assert.deepEqual(r.empreiteira_funcao.map((e) => [e.empreiteira, e.funcao, e.pessoas]), [['Emp X', 'Pedreiro', 1], ['Sem cadastro no GD4', 'Sem função', 1]])
+  assert.deepEqual(r.empreiteira_servico.map((e) => [e.empreiteira, e.servico, e.pessoas]), [['Emp X', 'Alvenaria', 1], ['Sem cadastro no GD4', 'Sem serviço', 1]])
 })

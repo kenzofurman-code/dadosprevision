@@ -32,6 +32,13 @@ export const COLUNAS_CATRACA: Record<TabelaCatraca, MegaColumnDef[]> = {
     col('pessoas', 'Pessoas', 'number', { align: 'right' }),
     col('minutos', 'Horas úteis', 'number', { align: 'right', category: 'valores' }),
   ],
+  empreiteira_servico: [
+    col('obra', 'Obra', 'text', { category: 'identificacao' }),
+    col('empreiteira', 'Empreiteira', 'text', { category: 'identificacao' }),
+    col('servico', 'Serviço', 'text', { category: 'identificacao' }),
+    col('pessoas', 'Pessoas', 'number', { align: 'right' }),
+    col('minutos', 'Horas úteis', 'number', { align: 'right', category: 'valores' }),
+  ],
   equipes: [
     col('obra', 'Obra', 'text', { category: 'identificacao' }),
     col('equipe', 'Equipe', 'text', { category: 'identificacao' }),

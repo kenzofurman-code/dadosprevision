@@ -1,7 +1,7 @@
 // Agregação pura do painel "Dados catracas": cartões por obra, pessoas do dia e empreiteiras.
 // Só colaboradores (EMPLOYEE) entram nas horas e contagens; usuários e visitantes contam à parte (decisão do usuário).
 import { calcularJornadas, diaFechado } from './catraca-horas.js'
-import { SEM_EQUIPE, agruparPorEmpreiteiraFuncao, agruparPorEquipe, mapaEquipesNoDia } from './catraca-equipes.js'
+import { SEM_EQUIPE, agruparPorEmpreiteiraFuncao, agruparPorEmpreiteiraServico, agruparPorEquipe, mapaEquipesNoDia } from './catraca-equipes.js'
 
 export const SEM_CADASTRO = 'Sem cadastro no GD4'
 
@@ -129,6 +129,7 @@ export function montarPainel({ dia, hoje, ultimaColeta, catracas, passagens: bru
     pessoas: linhasPessoas,
     empreiteiras,
     empreiteira_funcao: agruparPorEmpreiteiraFuncao(linhasPessoas),
+    empreiteira_servico: agruparPorEmpreiteiraServico(linhasPessoas),
     equipes: agruparPorEquipe(linhasPessoas),
     catracas: catracas.map((c) => ({ ...c, obra: c.obra_nome })),
   }
